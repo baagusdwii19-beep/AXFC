@@ -488,7 +488,8 @@
   <h3 id="txTitle">Tambah Transaksi</h3>
   <input type="hidden" id="txJenis">
   <div class="row" id="txMemberRow"><label class="f"><span>Iuran dari anggota (opsional)</span><select id="txMember" onchange="onTxMember()"></select></label></div>
-  <div class="row" id="txBulanRow" style="display:none;"><label class="f"><span>Mulai bulan</span><input type="month" id="txBulan" onchange="onTxMember()"></label><label class="f"><span>Bayar untuk</span><select id="txMulti" onchange="onTxMember()"><option value="1">1 bulan</option><option value="3">3 bulan</option><option value="6">6 bulan</option><option value="12">12 bulan (1 tahun)</option><option value="sd">Sampai Desember</option></select></label></div>
+  <div class="row" id="txBulanRow" style="display:none;"><label class="f"><span>Mulai bulan</span><input type="month" id="txBulan" onchange="onTxMember()"></label><label class="f"><span>Bayar untuk</span><select id="txMulti" onchange="onTxMember()"><option value="1">1 bulan</option><option value="2">2 bulan</option><option value="3">3 bulan</option><option value="6">6 bulan</option><option value="12">12 bulan (1 tahun)</option><option value="sd">Sampai Desember</option><option value="rentang">Rentang sendiri…</option></select></label></div>
+  <div class="row" id="txSampaiRow" style="display:none;"><label class="f"><span>Sampai bulan</span><input type="month" id="txSampai" onchange="onTxMember()"></label></div>
   <div class="hint" id="txMultiHint" style="display:none;margin:-4px 0 8px;"></div>
   <div class="row"><label class="f"><span>Kategori</span><select id="txKategori"></select></label><label class="f"><span>Tanggal</span><input type="date" id="txTanggal"></label></div>
   <div class="row"><label class="f"><span>Keterangan</span><input id="txKet" placeholder="Cth: Beli konsumsi kopdar"></label></div>
@@ -568,7 +569,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.7";
+const APP_VER = "v2.8";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -1039,10 +1040,11 @@ function renderKas(){
 }
 function multiMonths(){
   const k=$('txBulan').value||thisMonth(), v=$('txMulti').value, y=+k.slice(0,4), mo=+k.slice(5,7);
-  const n=v==='sd'?(13-mo):Math.min(+v||1,1200); return monthKeys(k,(()=>{ let yy=y,mm=mo+n-1; while(mm>12){ mm-=12; yy++; } return `${yy}-${pad2(mm)}`; })());
+  if(v==='rentang'){ const e=$('txSampai').value; return (e && e>=k) ? monthKeys(k,e).slice(0,60) : [k]; }
+  const n=v==='sd'?(13-mo):Math.min(+v||1,60); let yy=y,mm=mo+n-1; while(mm>12){ mm-=12; yy++; } return monthKeys(k,`${yy}-${pad2(mm)}`);
 }
 function onTxMember(){
-  const id=$('txMember').value; $('txBulanRow').style.display=id?'flex':'none'; if(!id){ $('txMultiHint').style.display='none'; return; }
+  const id=$('txMember').value; const rg=$('txMulti').value==='rentang'; $('txSampaiRow').style.display=(id&&rg)?'flex':'none'; if(rg && !$('txSampai').value) $('txSampai').value=$('txBulan').value||thisMonth(); $('txBulanRow').style.display=id?'flex':'none'; if(!id){ $('txMultiHint').style.display='none'; return; }
   const ms=multiMonths(), todo=ms.map(k=>({k,sisa:Math.max(0,iuranTarget(k,id)-iuranBayar(k,id))})).filter(x=>x.sisa>0), nm=state.members[id].nama, hint=$('txMultiHint');
   $('txKategori').value='Iuran Bulanan';
   if(ms.length>1){
@@ -1114,7 +1116,7 @@ function openTxModal(jenis,kegId){
   $('txJenis').value=jenis; $('txTitle').textContent=jenis==='masuk'?'Tambah Pemasukan':'Tambah Pengeluaran';
   $('txKategori').innerHTML=(jenis==='masuk'?KAT_MASUK:KAT_KELUAR).map(k=>`<option>${k}</option>`).join('');
   $('txTanggal').value=todayStr(); $('txKet').value=''; $('txJumlah').value=''; $('txBukti').value=''; $('txBulan').value=thisMonth(); $('txKeg').value=kegId||'';
-  $('txMemberRow').style.display=jenis==='masuk'?'flex':'none'; $('txBulanRow').style.display='none'; $('txMulti').value='1'; $('txMultiHint').style.display='none';
+  $('txMemberRow').style.display=jenis==='masuk'?'flex':'none'; $('txBulanRow').style.display='none'; $('txMulti').value='1'; $('txSampai').value=''; $('txSampaiRow').style.display='none'; $('txMultiHint').style.display='none';
   $('txMember').innerHTML='<option value="">— Bukan iuran —</option>'+aktifArr().map(m=>`<option value="${m.id}">${esc(m.nama)}</option>`).join('');
   closeModal('kegDetailBg'); openModal('txBg');
 }
