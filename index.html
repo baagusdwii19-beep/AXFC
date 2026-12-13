@@ -281,6 +281,8 @@
   .modal input[type=date],.modal input[type=month]{-webkit-appearance:none;appearance:none;width:100%;display:block;min-height:46px;text-align:left;}
   .modal input[type=date]::-webkit-date-and-time-value,.modal input[type=month]::-webkit-date-and-time-value{text-align:left;}
   .modal .row>label.f{flex:1 1 140px;}
+  .refresh-btn{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--soft);color:var(--tosca-deep);font-size:19px;font-weight:800;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;flex:none;}
+  .refresh-btn:active{transform:scale(.92);} .refresh-btn.spin{animation:rfspin .8s linear infinite;pointer-events:none;} @keyframes rfspin{to{transform:rotate(360deg);}}
 </style>
 </head>
 <body>
@@ -308,6 +310,7 @@
       </div>
     </div>
     <div class="head-right">
+      <button id="btnRefresh" class="refresh-btn" onclick="refreshApp()" title="Muat ulang data &amp; versi terbaru" aria-label="Refresh">⟳</button>
       <div class="role-chip">
         <i class="dot"></i><span class="nm" id="roleName">Mode Lihat</span>
         <button id="btnLogin" onclick="openLogin()">Login Pengurus</button>
@@ -568,7 +571,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.9";
+const APP_VER = "v2.10";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -1300,6 +1303,13 @@ function renderAktivitas(){
 
 /* ======================= INIT ======================= */
 
+/* ---------------- refresh: data + versi terbaru ---------------- */
+async function refreshApp(){
+  const b=$('btnRefresh'); if(b.classList.contains('spin')) return; b.classList.add('spin'); toast('Memuat ulang…');
+  try{ if('serviceWorker' in navigator){ const rs=await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); } }catch(e){}
+  try{ if(window.caches){ const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); } }catch(e){}
+  const u=new URL(location.href); u.searchParams.set('_r',Date.now()); setTimeout(()=>location.replace(u.toString()),350);
+}
 /* ---------------- layar sambutan ---------------- */
 function splashStats(){
   try{ const y=new Date().getFullYear(), ys=yearStats(y);
