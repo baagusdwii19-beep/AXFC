@@ -484,7 +484,8 @@
   <h3 id="txTitle">Tambah Transaksi</h3>
   <input type="hidden" id="txJenis">
   <div class="row" id="txMemberRow"><label class="f"><span>Iuran dari anggota (opsional)</span><select id="txMember" onchange="onTxMember()"></select></label></div>
-  <div class="row" id="txBulanRow" style="display:none;"><label class="f"><span>Untuk bulan</span><input type="month" id="txBulan" onchange="onTxMember()"></label></div>
+  <div class="row" id="txBulanRow" style="display:none;"><label class="f"><span>Mulai bulan</span><input type="month" id="txBulan" onchange="onTxMember()"></label><label class="f"><span>Bayar untuk</span><select id="txMulti" onchange="onTxMember()"><option value="1">1 bulan</option><option value="3">3 bulan</option><option value="6">6 bulan</option><option value="12">12 bulan (1 tahun)</option><option value="sd">Sampai Desember</option></select></label></div>
+  <div class="hint" id="txMultiHint" style="display:none;margin:-4px 0 8px;"></div>
   <div class="row"><label class="f"><span>Kategori</span><select id="txKategori"></select></label><label class="f"><span>Tanggal</span><input type="date" id="txTanggal"></label></div>
   <div class="row"><label class="f"><span>Keterangan</span><input id="txKet" placeholder="Cth: Beli konsumsi kopdar"></label></div>
   <div class="row"><label class="f"><span>Jumlah (Rp)</span><input type="number" inputmode="numeric" id="txJumlah" placeholder="0"></label></div>
@@ -563,7 +564,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.5";
+const APP_VER = "v2.6";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -715,7 +716,7 @@ const joinMonth = m => (m.tglGabung||'').slice(0,7);
 const firstTracked = () => Object.keys(state.iuran).sort()[0] || thisMonth();
 const startMonth = m => joinMonth(m) || firstTracked();
 const byUrut = (a,b) => ((a.urut ?? 1e6)-(b.urut ?? 1e6)) || (a.createdAt||'').localeCompare(b.createdAt||'') || byNama(a,b);
-const tahunList = () => { const ys=new Set([new Date().getFullYear()]); Object.keys(state.iuran).forEach(k=>ys.add(+k.slice(0,4))); return [...ys].sort((a,b)=>b-a); };
+const tahunList = () => { const ys=new Set([new Date().getFullYear(), new Date().getFullYear()+1]); Object.keys(state.iuran).forEach(k=>ys.add(+k.slice(0,4))); return [...ys].sort((a,b)=>b-a); };
 function monthKeys(from,to){ const out=[]; let [y,m]=from.split('-').map(Number); const [ey,em]=to.split('-').map(Number); while(y<ey||(y===ey&&m<=em)){ out.push(`${y}-${pad2(m)}`); m++; if(m>12){ m=1; y++; } } return out; }
 function expectedMonths(m,y){ const cur=thisMonth(), s=startMonth(m), out=[]; for(let i=1;i<=12;i++){ const k=`${y}-${pad2(i)}`; if(k>cur) break; if(k<s) continue; out.push(k); } return out; }
 function allDueMonths(m){ const s=startMonth(m), cur=thisMonth(); return s>cur ? [] : monthKeys(s,cur); }
@@ -1032,16 +1033,29 @@ function renderKas(){
   $('kasList').innerHTML = rows.length ? rows.slice(0,ui.kasLimit).map(r=>r.group?grpHTML(r,true):txItem(r.t,true)).join('') : '<div class="empty"><span class="ico">🧾</span>Tidak ada transaksi</div>';
   $('kasMore').style.display = rows.length>ui.kasLimit ? 'inline-block' : 'none';
 }
+function multiMonths(){
+  const k=$('txBulan').value||thisMonth(), v=$('txMulti').value, y=+k.slice(0,4), mo=+k.slice(5,7);
+  const n=v==='sd'?(13-mo):Math.min(+v||1,1200); return monthKeys(k,(()=>{ let yy=y,mm=mo+n-1; while(mm>12){ mm-=12; yy++; } return `${yy}-${pad2(mm)}`; })());
+}
 function onTxMember(){
-  const id=$('txMember').value; $('txBulanRow').style.display=id?'flex':'none'; if(!id) return;
-  const k=$('txBulan').value||thisMonth(), b=iuranBayar(k,id);
-  $('txKategori').value='Iuran Bulanan'; $('txKet').value=`Iuran ${labelBulan(k)} - ${state.members[id].nama}${b>0?' (pelunasan)':''}`;
-  $('txJumlah').value=Math.max(0,iuranTarget(k,id)-b)||'';
+  const id=$('txMember').value; $('txBulanRow').style.display=id?'flex':'none'; if(!id){ $('txMultiHint').style.display='none'; return; }
+  const ms=multiMonths(), todo=ms.map(k=>({k,sisa:Math.max(0,iuranTarget(k,id)-iuranBayar(k,id))})).filter(x=>x.sisa>0), nm=state.members[id].nama, hint=$('txMultiHint');
+  $('txKategori').value='Iuran Bulanan';
+  if(ms.length>1){
+    const tot=sum(todo.map(x=>x.sisa)), lunas=ms.length-todo.length;
+    $('txKet').value=todo.length?`Iuran ${labelBulan(todo[0].k)}${todo.length>1?' – '+labelBulan(todo[todo.length-1].k):''} - ${nm} (bayar di muka ${todo.length} bulan)`:'';
+    $('txJumlah').value=tot||'';
+    hint.style.display='block'; hint.textContent=todo.length?`Dicatat per bulan: ${todo.length} bulan × ${rupiah(iuranNominal())} = ${rupiah(tot)}${lunas?` (${lunas} bulan sudah lunas, dilewati)`:''}. Tiap bulan punya riwayat sendiri.`:'Semua bulan itu sudah lunas.';
+  } else {
+    const k=ms[0], b=iuranBayar(k,id); hint.style.display='none';
+    $('txKet').value=`Iuran ${labelBulan(k)} - ${nm}${b>0?' (pelunasan)':''}`; $('txJumlah').value=Math.max(0,iuranTarget(k,id)-b)||'';
+  }
 }
 async function saveTx(){
   if(needAdmin()) return;
   const jenis=$('txJenis').value, ket=$('txKet').value.trim(), jumlah=Number($('txJumlah').value), mid=jenis==='masuk'?$('txMember').value:'', bulan=$('txBulan').value;
   if(!ket||!(jumlah>0)){ toast('Lengkapi keterangan & jumlah'); return; }
+  if(mid && $('txMulti').value!=='1'){ return saveTxMulti(mid,jumlah); }
   if(mid && iuranLunas(bulan,mid)){ toast(`${state.members[mid].nama} sudah lunas ${labelBulan(bulan)}`); return; }
   const btn=$('txSaveBtn'); btn.disabled=true; btn.innerHTML='<span class="spinner"></span>'; ui.uploadFailed=false;
   const bukti=await tryUpload($('txBukti').files[0],'axfc-bukti'), id=uid();
@@ -1055,6 +1069,26 @@ async function saveTx(){
       state.iuran[bulan]=state.iuran[bulan]||{}; state.iuran[bulan][mid]=rec; await fbSet(`iuran/${bulan}/${mid}`,rec); }
     logAktivitas('tambah',`${jenis==='masuk'?'Pemasukan':'Pengeluaran'} ${rupiah(jumlah)} — ${ket}`);
     closeModal('txBg'); renderAll(); toast(ui.uploadFailed?'Tersimpan, tapi bukti gagal diupload (coba lagi)':'Transaksi tersimpan');
+  });
+  btn.disabled=false; btn.textContent='Simpan';
+}
+async function saveTxMulti(mid,jumlah){
+  const m=state.members[mid], todo=multiMonths().map(k=>({k,sisa:Math.max(0,iuranTarget(k,mid)-iuranBayar(k,mid))})).filter(x=>x.sisa>0), tot=sum(todo.map(x=>x.sisa));
+  if(!todo.length){ toast('Semua bulan itu sudah lunas'); return; }
+  if(jumlah>tot){ toast(`Jumlah melebihi tagihan (${rupiah(tot)})`); return; }
+  const btn=$('txSaveBtn'); btn.disabled=true; btn.innerHTML='<span class="spinner"></span>'; ui.uploadFailed=false;
+  const bukti=await tryUpload($('txBukti').files[0],'axfc-bukti'), tgl=$('txTanggal').value||todayStr(); let left=jumlah, n=0;
+  await guard(async()=>{
+    for(const {k,sisa} of todo){ if(left<=0) break; const bayar=Math.min(left,sisa); left-=bayar; n++;
+      const id=uid(), old=iuranRec(k,mid), tgt=Number(old?.target)||iuranNominal(), total=iuranBayar(k,mid)+bayar;
+      const tx={jenis:'masuk',kategori:'Iuran Bulanan',keterangan:`Iuran ${labelBulan(k)} - ${m.nama} (bayar di muka)`,jumlah:bayar,tanggal:tgl,memberId:mid,iuranBulan:k,autoIuran:true,oleh:actor(),createdAt:nowIso()};
+      if($('txKeg').value) tx.kegiatanId=$('txKeg').value; if(bukti) tx.bukti=bukti;
+      const rec={status:total>=tgt?'lunas':'sebagian',jumlah:total,target:tgt,tanggal:tgl,txIds:[...(old?.txIds||(old?.txId?[old.txId]:[])),id]};
+      state.transaksi[id]=tx; state.iuran[k]=state.iuran[k]||{}; state.iuran[k][mid]=rec;
+      await Promise.all([fbSet('transaksi/'+id,tx),fbSet(`iuran/${k}/${mid}`,rec)]); }
+    logAktivitas('tambah',`Iuran ${m.nama} dibayar ${n} bulan (${labelBulan(todo[0].k)} – ${labelBulan(todo[n-1].k)}) • ${rupiah(jumlah)}`);
+    const yr=+todo[0].k.slice(0,4); if(yr>=0) ui.iuranYear=yr;
+    closeModal('txBg'); renderAll(); toast(`Tersimpan: ${n} bulan iuran ${m.nama}`);
   });
   btn.disabled=false; btn.textContent='Simpan';
 }
@@ -1076,7 +1110,7 @@ function openTxModal(jenis,kegId){
   $('txJenis').value=jenis; $('txTitle').textContent=jenis==='masuk'?'Tambah Pemasukan':'Tambah Pengeluaran';
   $('txKategori').innerHTML=(jenis==='masuk'?KAT_MASUK:KAT_KELUAR).map(k=>`<option>${k}</option>`).join('');
   $('txTanggal').value=todayStr(); $('txKet').value=''; $('txJumlah').value=''; $('txBukti').value=''; $('txBulan').value=thisMonth(); $('txKeg').value=kegId||'';
-  $('txMemberRow').style.display=jenis==='masuk'?'flex':'none'; $('txBulanRow').style.display='none';
+  $('txMemberRow').style.display=jenis==='masuk'?'flex':'none'; $('txBulanRow').style.display='none'; $('txMulti').value='1'; $('txMultiHint').style.display='none';
   $('txMember').innerHTML='<option value="">— Bukan iuran —</option>'+aktifArr().map(m=>`<option value="${m.id}">${esc(m.nama)}</option>`).join('');
   closeModal('kegDetailBg'); openModal('txBg');
 }
