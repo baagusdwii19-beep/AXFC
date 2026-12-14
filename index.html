@@ -538,7 +538,7 @@
 <div class="modal-bg" id="viewerBg"><div class="modal wide">
   <img id="viewerImg" src="" alt="">
   <div id="viewerCap" style="text-align:center;margin-top:12px;font-weight:700;font-size:13px;"></div>
-  <div class="actions"><button class="btn danger small admin-only" id="viewerDel" style="display:none;">Hapus foto</button><button class="btn ghost" onclick="closeModal('viewerBg')">Tutup</button></div>
+  <div class="actions"><button class="btn danger small admin-only" id="viewerDel" style="display:none;">Hapus foto</button><button class="btn small" onclick="downloadViewerImage()">⬇ Unduh</button><button class="btn ghost" onclick="closeModal('viewerBg')">Tutup</button></div>
 </div></div>
 
 <div class="modal-bg" id="confirmBg"><div class="modal" style="max-width:350px;">
@@ -566,7 +566,7 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script>
 /* ======================================================================
    KONFIGURASI FIREBASE — isi tiga baris ini (sama seperti sebelumnya)
@@ -576,7 +576,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.14";
+const APP_VER = "v2.15";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -1281,20 +1281,123 @@ function renderLaporan(){
     <div class="g2">${tbl(masuk,t.masuk,'Pemasukan per Kategori')}${tbl(keluar,t.keluar,'Pengeluaran per Kategori')}</div>
     <div class="card"><div class="card-title">Rincian Transaksi — ${esc(r.label)} <small>${list.length} transaksi</small></div>${list.length?`<div class="lap-scroll"><table class="rt lap"><thead><tr><th>Tanggal</th><th>Keterangan</th><th class="hide-sm">Kategori</th><th class="r">Masuk</th><th class="r">Keluar</th></tr></thead><tbody>${rrows}</tbody><tfoot><tr><td colspan="2">Total</td><td class="hide-sm"></td><td class="r">${rupiah(t.masuk)}</td><td class="r">${rupiah(t.keluar)}</td></tr></tfoot></table></div><p class="hint" style="margin:10px 0 0;">Iuran bulanan diringkas per bulan, nama anggota yang membayar tertera di bawah tiap baris. Rincian lengkap per anggota ada di Excel.</p>`:'<div class="empty">Tidak ada transaksi pada periode ini</div>'}</div>`;
 }
-function exportExcel(){
-  if(typeof XLSX==='undefined'){ toast('Library Excel belum termuat, coba lagi'); return; }
-  const {r,list,awal,t,masuk,keluar}=lapData(), wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['LAPORAN KEUANGAN AXFC'],['Periode',r.label],[],['Saldo Awal',awal],['Total Pemasukan',t.masuk],['Total Pengeluaran',t.keluar],['Saldo Akhir',awal+t.saldo],[],['PEMASUKAN PER KATEGORI'],...masuk,[],['PENGELUARAN PER KATEGORI'],...keluar]),'Ringkasan');
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(list.slice().reverse().map(x=>({Tanggal:x.tanggal,Keterangan:x.keterangan,Anggota:(state.members[txMember(x)]||{}).nama||'',Bulan_iuran:x.iuranBulan||'',Kategori:kategoriOf(x),Jenis:x.jenis==='masuk'?'Pemasukan':'Pengeluaran',Jumlah:Number(x.jumlah),Kegiatan:state.kegiatan[x.kegiatanId]?.nama||'',Dicatat_oleh:x.oleh||''}))),'Transaksi');
+async function exportExcel(){
+  if(typeof ExcelJS==='undefined'){ toast('Library Excel belum termuat, coba lagi'); return; }
+  toast('Menyiapkan Excel…');
+  const {r,list,awal,t,masuk,keluar}=lapData(), wb=new ExcelJS.Workbook(); wb.creator='AXFC Surabaya'; wb.created=new Date();
+  const RP='"Rp. "#,##0', RB='#,##0,"rb"', AR='Arial';
+  const side=(s)=>({style:s,color:{argb:'FF000000'}}), thin=side('thin'), med=side('medium');
+  const allB=(b)=>({top:b,left:b,bottom:b,right:b});
+  const rpText=n=>'Rp. '+Math.abs(Number(n)||0).toLocaleString('id-ID');
+  const utc=s=>{ const d=parseD(s); return d?new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())):null; };
+  const fill=c=>({type:'pattern',pattern:'solid',fgColor:{argb:c}});
+  const style=(c,o={})=>{ c.font={name:AR,size:o.sz||11,bold:!!o.b,italic:!!o.i,underline:!!o.u,color:{argb:o.color||'FF000000'}}; if(o.fill) c.fill=fill(o.fill); c.alignment={vertical:'center',horizontal:o.h||'left',wrapText:!!o.wrap}; if(o.border) c.border=o.border; if(o.fmt) c.numFmt=o.fmt; };
+  const label=r.label, LBL=label.toUpperCase();
+
+  /* ===== Sheet 1: Arus Kas (format laporan kas) ===== */
+  const ws=wb.addWorksheet('Arus Kas',{views:[{showGridLines:false}],pageSetup:{paperSize:9,orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.4,right:.4,top:.5,bottom:.5,header:.3,footer:.3}}});
+  ws.columns=[{width:6},{width:19},{width:52},{width:19},{width:19},{width:20}];
+  ws.mergeCells('A1:F2'); ws.getCell('A1').value='LAPORAN ARUS KAS AXFC CHAPTER SURABAYA'; style(ws.getCell('A1'),{sz:14,b:1,h:'center'});
+  ws.mergeCells('A3:F3'); ws.getCell('A3').value=`SALDO AWAL ${LBL} : ${rpText(awal)}`; style(ws.getCell('A3'),{b:1,i:1,u:1}); ws.getRow(3).height=24;
+  ['No','Tanggal/Bulan','Keterangan','Pemasukan','Pengeluaran','Saldo Akhir'].forEach((h,i)=>{ const col='ABCDEF'[i]; ws.mergeCells(`${col}4:${col}5`); const c=ws.getCell(`${col}4`); c.value=h; style(c,{sz:12,b:1,h:'center',fill:'FFE6F7F3'}); });
+  const asc=list.slice().sort((a,b)=>(a.tanggal||'').localeCompare(b.tanggal||'')||(a.createdAt||'').localeCompare(b.createdAt||''));
+  let n=0, bal=awal, row=6; const first=row;
+  kasRows(asc).forEach(x=>{
+    n++; const g=!!x.group, tgl=g?x.tanggal:x.t.tanggal, inc=g?x.total:(x.t.jenis==='masuk'?Number(x.t.jumlah):0), out=g?0:(x.t.jenis!=='masuk'?Number(x.t.jumlah):0); bal+=inc-out;
+    const mem=g?[...new Set(x.items.map(txMember))].length:0;
+    let ket; if(g) ket=`Pemasukan iuran bulan ${labelBulan(x.bulan)} (${mem} anggota)${x.bulan>thisMonth()?' — dibayar di muka':''}`; else { const m=state.members[x.t.memberId]; ket=x.t.keterangan+((m&&!(x.t.keterangan||'').includes(m.nama))?` — ${m.nama}`:''); }
+    const span=g?2:1, r1=row, r2=row+span-1;
+    ws.getCell(`A${r1}`).value=n; ws.getCell(`B${r1}`).value=utc(tgl)||fmtDate(tgl); ws.getCell(`C${r1}`).value=ket;
+    if(inc) ws.getCell(`D${r1}`).value=inc; if(out) ws.getCell(`E${r1}`).value=out; ws.getCell(`F${r1}`).value=bal;
+    if(g){ const names=x.items.slice().sort((a,b)=>byUrut(state.members[txMember(a)]||{},state.members[txMember(b)]||{})).map(tx=>{ const m=state.members[txMember(tx)], nm=m?m.nama:'?'; return Number(tx.jumlah)<iuranNominal()?`${nm} (${rpText(tx.jumlah)})`:nm; }).join(', ');
+      ws.getCell(`C${r2}`).value=`( ${names} )`; ws.getRow(r2).height=Math.max(15,Math.ceil((names.length+4)/58)*13.5);
+      ['A','B','D','E','F'].forEach(c=>ws.mergeCells(`${c}${r1}:${c}${r2}`)); }
+    for(let rr=r1;rr<=r2;rr++){ ['A','B','C','D','E','F'].forEach(c=>{ ws.getCell(`${c}${rr}`).border=allB(thin); }); }
+    style(ws.getCell(`A${r1}`),{h:'center',border:allB(thin)}); style(ws.getCell(`B${r1}`),{fmt:'d mmm yyyy',border:allB(thin)}); ws.getCell(`B${r1}`).alignment={vertical:'center',horizontal:'left'};
+    style(ws.getCell(`C${r1}`),{wrap:true,b:g,border:allB(thin)}); if(g) style(ws.getCell(`C${r2}`),{sz:10,i:1,wrap:true,border:allB(thin),color:'FF555555'});
+    style(ws.getCell(`D${r1}`),{b:1,color:'FF2E9E5B',fmt:RP,border:allB(thin)}); style(ws.getCell(`E${r1}`),{color:'FFE0483F',fmt:RP,border:allB(thin)}); style(ws.getCell(`F${r1}`),{sz:12,b:1,fill:'FFCCFECC',fmt:RP,border:allB(thin),color:'FF0D0D0D'});
+    if(!g) ws.getRow(r1).height=Math.max(15.5,Math.ceil((ket.length)/52)*15);
+    row=r2+1;
+  });
+  if(!n){ ws.mergeCells(`A${row}:F${row}`); ws.getCell(`A${row}`).value='Belum ada transaksi pada periode ini'; style(ws.getCell(`A${row}`),{i:1,h:'center',color:'FF777777',border:allB(thin)}); row++; }
+  const last=row-1;
+  ws.mergeCells(`D${row}:E${row}`); ws.getCell(`D${row}`).value=`SALDO AKHIR ${LBL}`; style(ws.getCell(`D${row}`),{sz:12,b:1,h:'center',fill:'FF65FF65',border:allB(med)}); style(ws.getCell(`E${row}`),{fill:'FF65FF65',border:allB(med)});
+  ws.getCell(`F${row}`).value=bal; style(ws.getCell(`F${row}`),{sz:12,b:1,fill:'FF65FF65',fmt:RP,border:allB(med)}); ws.getRow(row).height=24;
+  /* bingkai tebal sekeliling tabel */
+  for(let rr=1;rr<=last;rr++){ const a=ws.getCell(`A${rr}`), f=ws.getCell(`F${rr}`); a.border={...(a.border||{}),left:med}; f.border={...(f.border||{}),right:med}; }
+  ['A','B','C','D','E','F'].forEach(c=>{ const a=ws.getCell(`${c}1`); a.border={...(a.border||{}),top:med}; const b=ws.getCell(`${c}${last}`); b.border={...(b.border||{}),bottom:med}; });
+  ['A','B','C','D','E','F'].forEach(c=>{ const x=ws.getCell(`${c}5`); x.border={...(x.border||{}),bottom:med}; });
+  /* NOTE: rincian alur kas */
+  let nr=row+3;
+  ws.getCell(`B${nr}`).value='NOTE'; style(ws.getCell(`B${nr}`),{sz:14,b:1,i:1,color:'FFFFFFFF',fill:'FF000000'}); ws.getRow(nr).height=22; nr++;
+  ws.mergeCells(`B${nr}:F${nr}`); ws.getCell(`B${nr}`).value=`Rincian alur kas ${label}`; style(ws.getCell(`B${nr}`),{sz:12,b:1,i:1,h:'center'}); nr++;
+  ws.mergeCells(`B${nr}:C${nr}`); ws.getCell(`B${nr}`).value='Keterangan'; style(ws.getCell(`B${nr}`),{b:1,h:'center',border:allB(med),fill:'FFE6F7F3'}); ws.getCell(`C${nr}`).border=allB(med);
+  ws.getCell(`D${nr}`).value='Jumlah'; style(ws.getCell(`D${nr}`),{b:1,h:'center',border:allB(med),fill:'FFE6F7F3'}); nr++;
+  const noteRow=(txt,val,o={})=>{ ws.mergeCells(`B${nr}:C${nr}`); const b=ws.getCell(`B${nr}`); b.value=txt; style(b,{b:o.b,sz:o.sz,fill:o.fill,h:o.h||'left',border:allB(o.bd||thin)}); ws.getCell(`C${nr}`).border=allB(o.bd||thin); const d=ws.getCell(`D${nr}`); d.value=val; style(d,{b:o.b,sz:o.sz,fill:o.fill,fmt:RP,color:o.color,border:allB(o.bd||thin)}); ws.getRow(nr).height=o.h2||17; nr++; };
+  noteRow(`Saldo kas awal ${label}`,awal);
+  masuk.forEach(([k,v])=>noteRow(`Pemasukan — ${k}`,v,{color:'FF2E9E5B'}));
+  noteRow('TOTAL',awal+t.masuk,{b:1,sz:12,fill:'FF65FF65',h:'center',bd:med,h2:20});
+  keluar.forEach(([k,v])=>noteRow(`Pengeluaran — ${k}`,v,{color:'FFE0483F'}));
+  noteRow('SALDO AKHIR',awal+t.saldo,{b:1,sz:12,fill:'FF65FF65',h:'center',bd:med,h2:20});
+  ws.getCell(`B${nr+1}`).value=`Dicetak dari sistem AXFC pada ${new Date().toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'})}`; style(ws.getCell(`B${nr+1}`),{sz:9,i:1,color:'FF888888'});
+
+  /* ===== Sheet: Iuran per tahun ===== */
+  const hdr=(c)=>style(c,{b:1,h:'center',color:'FFFFFFFF',fill:'FF0B8A7C',border:allB(thin),sz:11});
   tahunList().slice().reverse().forEach(y=>{
     const ks=monthKeys(`${y}-01`,`${y}-12`), ms=memberArr().filter(m=>m.status!=='nonaktif'||ks.some(k=>iuranBayar(k,m.id)>0)).sort(byUrut);
-    const rows=ms.map((m,i)=>{ const v=ks.map(k=>iuranBayar(k,m.id)); const full=ks.filter(k=>k>=startMonth(m)).every(k=>iuranLunas(k,m.id)) && ks.some(k=>k>=startMonth(m));
-      return [i+1,m.nama,m.noAnggota||'',...v.map(x=>x||''),sum(v),full?'Lunas':'']; });
-    const tot=['','TOTAL','',...ks.map(k=>sum(ms.map(m=>iuranBayar(k,m.id)))||''),sum(ms.flatMap(m=>ks.map(k=>iuranBayar(k,m.id)))),''];
-    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['KAS AXFC CHAPTER SURABAYA'],[`Tahun : ${y}`],[],['No.','Nama Member','No Reg',...BLN_PENDEK,'Total','Keterangan'],...rows,tot]),`Iuran ${y}`);
+    const wi=wb.addWorksheet(`Iuran ${y}`,{views:[{state:'frozen',xSplit:3,ySplit:4,showGridLines:false}],pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
+    wi.columns=[{width:5},{width:22},{width:9},...ks.map(()=>({width:7.5})),{width:14},{width:18}];
+    wi.mergeCells('A1:Q1'); wi.getCell('A1').value='KAS AXFC CHAPTER SURABAYA'; style(wi.getCell('A1'),{sz:14,b:1,h:'center'}); wi.getRow(1).height=24;
+    wi.mergeCells('A2:Q2'); wi.getCell('A2').value=`Tahun : ${y}`; style(wi.getCell('A2'),{sz:11,b:1,h:'center'});
+    ['No','Nama Member','No Reg',...BLN_PENDEK,'Total','Keterangan'].forEach((h,i)=>{ const c=wi.getCell(4,i+1); c.value=h; hdr(c); }); wi.getRow(4).height=22;
+    ms.forEach((m,i)=>{ const rr=5+i, ex=expectedMonths(m,y), miss=ex.filter(k=>!iuranLunas(k,m.id)).length, tot=sum(ks.map(k=>iuranBayar(k,m.id))), allOk=ks.filter(k=>k>=startMonth(m)).length>0 && ks.filter(k=>k>=startMonth(m)).every(k=>iuranLunas(k,m.id));
+      const base=[i+1,m.nama,m.noAnggota||''];
+      base.forEach((v,j)=>{ const c=wi.getCell(rr,j+1); c.value=v; style(c,{h:j===1?'left':'center',border:allB(thin)}); });
+      ks.forEach((k,j)=>{ const c=wi.getCell(rr,4+j), v=iuranBayar(k,m.id), st=cellState(m,k); if(v) c.value=v;
+        const bg=st==='ok'?'FFCCFECC':st==='part'?'FFFFF2CC':(st==='late'||st==='due')?'FFFFE3DF':st==='na'?'FFF0F0F0':null;
+        style(c,{h:'center',fmt:RB,border:allB(thin),fill:bg||undefined,b:st==='ok'}); });
+      const tc=wi.getCell(rr,16); tc.value=tot||null; style(tc,{fmt:RP,border:allB(thin),b:1});
+      const kc=wi.getCell(rr,17); kc.value=allOk?'Lunas':(miss?`Menunggak ${miss} bln`:(tot?'Berjalan':'')); style(kc,{h:'center',border:allB(thin),b:allOk,color:allOk?'FF1E7A46':miss?'FFC0392B':'FF000000',fill:allOk?'FFCCFECC':undefined});
+    });
+    const tr=5+ms.length; wi.mergeCells(`A${tr}:C${tr}`); wi.getCell(`A${tr}`).value='TOTAL'; style(wi.getCell(`A${tr}`),{b:1,h:'center',fill:'FF65FF65',border:allB(med)});
+    ks.forEach((k,j)=>{ const c=wi.getCell(tr,4+j); c.value=sum(ms.map(m=>iuranBayar(k,m.id)))||null; style(c,{b:1,h:'center',fmt:RB,fill:'FF65FF65',border:allB(med)}); });
+    const gt=wi.getCell(tr,16); gt.value=sum(ms.flatMap(m=>ks.map(k=>iuranBayar(k,m.id)))); style(gt,{b:1,fmt:RP,fill:'FF65FF65',border:allB(med)}); style(wi.getCell(tr,17),{fill:'FF65FF65',border:allB(med)});
+    const lg=tr+2; wi.getCell(`B${lg}`).value='Keterangan warna:'; style(wi.getCell(`B${lg}`),{b:1,sz:10});
+    [['FFCCFECC','Lunas'],['FFFFF2CC','Bayar sebagian'],['FFFFE3DF','Belum bayar (jatuh tempo)'],['FFF0F0F0','Belum menjadi anggota']].forEach(([bg,tx],i)=>{ const c=wi.getCell(lg+1+i,2); c.value=tx; style(c,{sz:10,fill:bg,border:allB(thin)}); });
   });
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(memberArr().sort(byUrut).map(m=>({Nama:m.nama,No_Reg:m.noAnggota||'',Jabatan:m.jabatan||'',Status:m.status==='nonaktif'?'Nonaktif':'Aktif',Mobil:m.tipe||'',Plat:m.plat||'',Mulai_tercatat:m.tglGabung||'',...(isAdmin()?{HP:m.hp||''}:{})}))),'Anggota');
-  XLSX.writeFile(wb,`Laporan_AXFC_${r.label.replace(/\s+/g,'_')}.xlsx`);
+
+  /* ===== Sheet: Transaksi ===== */
+  const wt=wb.addWorksheet('Transaksi',{views:[{state:'frozen',ySplit:1}]});
+  wt.columns=[{header:'No',width:5},{header:'Tanggal',width:13},{header:'Keterangan',width:46},{header:'Anggota',width:20},{header:'Bulan Iuran',width:12},{header:'Kategori',width:18},{header:'Pemasukan',width:16},{header:'Pengeluaran',width:16},{header:'Kegiatan',width:22},{header:'Dicatat oleh',width:16}];
+  wt.getRow(1).eachCell(c=>hdr(c)); wt.getRow(1).height=22;
+  asc.forEach((x,i)=>{ const m=state.members[txMember(x)]; const rr=wt.addRow([i+1,utc(x.tanggal)||x.tanggal,x.keterangan,m?m.nama:'',x.iuranBulan?labelBulan(x.iuranBulan):'',kategoriOf(x),x.jenis==='masuk'?Number(x.jumlah):null,x.jenis!=='masuk'?Number(x.jumlah):null,state.kegiatan[x.kegiatanId]?.nama||'',x.oleh||'']);
+    rr.eachCell((c,ci)=>{ style(c,{border:allB(thin),h:ci===1?'center':'left',fmt:ci===2?'dd mmm yyyy':(ci===7||ci===8)?RP:undefined,color:ci===7?'FF2E9E5B':ci===8?'FFE0483F':undefined,fill:i%2?'FFF7FBFA':undefined}); }); });
+  const tt=wt.addRow(['','','TOTAL','','','',t.masuk,t.keluar,'','']); tt.eachCell((c,ci)=>{ style(c,{b:1,fill:'FF65FF65',border:allB(med),fmt:(ci===7||ci===8)?RP:undefined}); });
+  wt.autoFilter={from:'A1',to:'J1'};
+
+  /* ===== Sheet: Anggota ===== */
+  const wm=wb.addWorksheet('Anggota',{views:[{state:'frozen',ySplit:1}]});
+  wm.columns=[{header:'No',width:5},{header:'Nama',width:24},{header:'No Reg',width:10},{header:'Jabatan',width:14},{header:'Status',width:11},{header:'Mobil',width:16},{header:'Plat',width:12},{header:'Mulai Iuran',width:14},{header:'Tunggakan (bln)',width:15},{header:'Tunggakan (Rp)',width:16},...(isAdmin()?[{header:'No. HP',width:16}]:[])];
+  wm.getRow(1).eachCell(c=>hdr(c)); wm.getRow(1).height=22;
+  memberArr().sort(byUrut).forEach((m,i)=>{ const a=m.status==='nonaktif'?{n:0,rp:0}:arrears(m); const rr=wm.addRow([i+1,m.nama,m.noAnggota||'',m.jabatan||'',m.status==='nonaktif'?'Nonaktif':'Aktif',m.tipe||'',m.plat||'',m.tglGabung?labelBulanPanjang(startMonth(m)):'',a.n||null,a.rp||null,...(isAdmin()?[m.hp||'']:[])]);
+    rr.eachCell((c,ci)=>{ style(c,{border:allB(thin),h:ci===1?'center':'left',fmt:ci===10?RP:undefined,color:(ci===9||ci===10)?'FFE0483F':undefined,fill:i%2?'FFF7FBFA':undefined}); }); });
+  wm.autoFilter={from:'A1',to:isAdmin()?'K1':'J1'};
+
+  try{
+    const buf=await wb.xlsx.writeBuffer(), blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    saveBlob(blob,`Laporan_AXFC_${label.replace(/\s+/g,'_')}.xlsx`); toast('Excel diunduh ✅');
+  }catch(e){ console.error(e); toast('Gagal membuat Excel'); }
+}
+function saveBlob(blob,name){
+  const a=document.createElement('a'), u=URL.createObjectURL(blob); a.href=u; a.download=name; a.rel='noopener'; document.body.appendChild(a); a.click(); setTimeout(()=>{ a.remove(); URL.revokeObjectURL(u); },4000);
+}
+async function downloadViewerImage(){
+  const url=$('viewerImg').src; if(!url) return; const cap=($('viewerCap').textContent||'foto-axfc').trim().replace(/[^\w\- ]+/g,'').replace(/\s+/g,'_').slice(0,50)||'foto-axfc';
+  try{
+    const res=await fetch(url), blob=await res.blob(), ext=(blob.type.split('/')[1]||'jpg').replace('jpeg','jpg').replace(/\+.*/,''), name=`${cap}.${ext}`;
+    if(/iPhone|iPad|Android/i.test(navigator.userAgent) && navigator.canShare){ const f=new File([blob],name,{type:blob.type||'image/jpeg'}); if(navigator.canShare({files:[f]})){ try{ await navigator.share({files:[f]}); return; }catch(e){ if(e&&e.name==='AbortError') return; } } }
+    saveBlob(blob,name); toast('Foto diunduh ✅');
+  }catch(e){ window.open(url,'_blank'); }
 }
 /* ======================= IMPOR DATA & REKAP ======================= */
 function seedBuild(){
