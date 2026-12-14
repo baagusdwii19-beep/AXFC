@@ -350,7 +350,7 @@
   <div class="view active" id="view-dashboard">
     <div class="hero" style="cursor:pointer;" onclick="openDash('saldo')" title="Ketuk untuk rincian">
       <div class="hero-top"><span>Saldo Kas Organisasi</span><span class="live" id="heroUpdated">Transparan</span></div>
-      <div class="hero-amt mono" id="heroSaldo" style="margin-bottom:2px;">Rp 0</div><div id="heroAwal" style="font-size:11.5px;opacity:.88;font-weight:600;margin-bottom:12px;min-height:14px;"></div>
+      <div class="hero-amt mono" id="heroSaldo" style="margin-bottom:2px;">Rp 0</div><div id="heroClock" style="font-size:12.5px;opacity:.95;font-weight:700;margin-bottom:12px;min-height:16px;"></div>
       <div class="hero-row">
         <div class="tap" onclick="event.stopPropagation();openDash('in-bulan')"><small>Pemasukan bulan ini</small><b id="heroIn">Rp 0</b></div>
         <div class="tap" onclick="event.stopPropagation();openDash('out-bulan')"><small>Pengeluaran bulan ini</small><b id="heroOut">Rp 0</b></div>
@@ -471,6 +471,7 @@
   <div class="row"><label class="f"><span>Nominal Iuran Bulanan (Rp)</span><input id="stNominal" type="number" inputmode="numeric"></label></div>
   <div class="row"><label class="f"><span>PIN Baru (kosongkan jika tidak diganti)</span><input id="stPin" type="password" inputmode="numeric" maxlength="8"></label></div>
   <div class="row"><label class="f"><span>Ulangi PIN Baru</span><input id="stPin2" type="password" inputmode="numeric" maxlength="8"></label></div>
+  <div class="row"><label class="f"><span>Jatuh tempo iuran (tanggal tiap bulan, 1–28)</span><input id="stJT" type="number" inputmode="numeric" min="1" max="28"></label></div>
   <div class="row"><label class="f"><span>Tunggakan dihitung mulai bulan</span><input id="stAwalCatat" type="month"></label></div>
   <div class="row" style="margin-bottom:8px;"><button class="btn ghost small" onclick="openImport()">🔄 Sinkron data dari Excel (Laporan Kas 2025–2027)</button></div>
   <div class="row" style="margin-bottom:8px;"><button class="btn danger small" onclick="openReset()">🧹 Reset semua data keuangan</button></div>
@@ -482,7 +483,7 @@
   <h3>🧹 Reset Semua Data Keuangan</h3>
   <p class="hint" style="color:var(--stop,#c0392b);font-weight:700;">Yang akan DIHAPUS PERMANEN: semua transaksi kas dan semua catatan iuran per bulan. Saldo menjadi Rp 0.</p>
   <p class="hint">Tidak ikut terhapus: data anggota, foto, galeri, kegiatan & kehadiran, PIN. File cadangan (backup) otomatis diunduh dulu.</p>
-  <label class="f"><span>Tunggakan mulai dihitung dari bulan</span><input id="rsMulai" type="month"></label>
+  <label class="f"><span>Tunggakan mulai dihitung dari bulan (kosongkan = sejak bulan anggota bergabung)</span><input id="rsMulai" type="month"></label>
   <label class="f"><span>Ketik <b>RESET</b> untuk melanjutkan</span><input id="rsKonf" type="text" autocomplete="off" placeholder="RESET"></label>
   <div class="actions"><button class="btn ghost" onclick="closeModal('resetBg')">Batal</button><button class="btn danger" onclick="runReset()">Hapus Semua</button></div>
 </div></div>
@@ -591,7 +592,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.36";
+const APP_VER = "v2.37";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -613,6 +614,11 @@ const nowIso = () => new Date().toISOString();
 function rupiah(n){ n = Number(n)||0; return (n<0?'-':'') + 'Rp ' + Math.abs(n).toLocaleString('id-ID'); }
 function compact(n){ n=Number(n)||0; if(n>=1e6) return (n/1e6).toFixed(1).replace('.',',').replace(',0','')+'jt'; if(n>=1e3) return Math.round(n/1e3)+'rb'; return String(n); }
 function todayStr(){ const d=new Date(); return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`; }
+function tickClock(){ const el=$('heroClock'); if(!el) return; const d=new Date(), o={timeZone:'Asia/Jakarta'};
+  el.textContent=`🗓 ${d.toLocaleDateString('id-ID',{...o,weekday:'long',day:'numeric',month:'long',year:'numeric'})} • 🕒 ${d.toLocaleTimeString('id-ID',{...o,hour:'2-digit',minute:'2-digit'}).replace(':','.')} WIB`; }
+setInterval(tickClock,15000); document.addEventListener('DOMContentLoaded',tickClock);
+function jatuhTempo(){ const n=Number(state.settings.jatuhTempo); return n>=1&&n<=28?n:10; }
+function lastDueMonth(){ const t=todayStr(), d=+t.slice(8,10); if(d>jatuhTempo()) return t.slice(0,7); let y=+t.slice(0,4), m=+t.slice(5,7)-1; if(m<1){ m=12; y--; } return `${y}-${pad2(m)}`; }
 function thisMonth(){ return todayStr().slice(0,7); }
 function parseD(s){ if(!s) return null; const [y,m,d]=String(s).slice(0,10).split('-').map(Number); if(!y||!m) return null; return new Date(y,m-1,d||1); }
 function fmtDate(s){ const d=parseD(s); return d? d.toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'}) : '-'; }
@@ -750,26 +756,26 @@ function applyMode(){
   $('roleName').textContent = session.admin ? session.nama : 'Mode Lihat';
   $('btnLogin').style.display = session.admin ? 'none' : '';
 }
-function openReset(){ if(needAdmin()) return; $('rsKonf').value=''; { const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+1); $('rsMulai').value=`${d.getFullYear()}-${pad2(d.getMonth()+1)}`; } closeModal('settingsBg'); openModal('resetBg'); }
+function openReset(){ if(needAdmin()) return; $('rsKonf').value=''; $('rsMulai').value=''; closeModal('settingsBg'); openModal('resetBg'); }
 async function runReset(){
   if(needAdmin()) return;
   if($('rsKonf').value.trim().toUpperCase()!=='RESET'){ toast('Ketik RESET dulu untuk konfirmasi'); return; }
-  const mulai=$('rsMulai').value||thisMonth();
+  const mulai=$('rsMulai').value||null;
   await guard(async()=>{
     const bk={waktu:new Date().toISOString(),transaksi:state.transaksi,iuran:state.iuran,settings:{...state.settings,pinHash:undefined}};
     saveBlob(new Blob([JSON.stringify(bk,null,1)],{type:'application/json'}),`Backup_Keuangan_AXFC_${todayStr()}.json`);
     await new Promise(r=>setTimeout(r,600));
     const n=Object.keys(state.transaksi).length;
     await fbDelete('transaksi'); await fbDelete('iuran');
-    await fbSet('settings/migArusKas2026',state.settings.migArusKas2026||new Date().toISOString()); await fbSet('settings/awalCatat',mulai);
+    await fbSet('settings/migArusKas2026',state.settings.migArusKas2026||new Date().toISOString()); await (mulai?fbSet('settings/awalCatat',mulai):fbDelete('settings/awalCatat'));
     state.transaksi={}; state.iuran={}; state.settings.migArusKas2026=state.settings.migArusKas2026||new Date().toISOString(); state.settings.awalCatat=mulai;
-    logAktivitas('hapus',`RESET keuangan: ${n} transaksi & seluruh catatan iuran dihapus (backup diunduh). Tunggakan dihitung mulai ${labelBulan(mulai)}`);
+    logAktivitas('hapus',`RESET keuangan: ${n} transaksi & seluruh catatan iuran dihapus (backup diunduh)`);
     closeModal('resetBg'); renderAll(); toast('Data keuangan direset. Saldo Rp 0 ✅');
   });
 }
 function openSettings(){
   if(needAdmin()) return;
-  $('stNominal').value=iuranNominal(); $('stAwalCatat').value=state.settings.awalCatat||''; $('stPin').value=''; $('stPin2').value=''; openModal('settingsBg');
+  $('stNominal').value=iuranNominal(); $('stAwalCatat').value=state.settings.awalCatat||''; $('stJT').value=jatuhTempo(); $('stPin').value=''; $('stPin2').value=''; openModal('settingsBg');
 }
 async function saveSettings(){
   if(needAdmin()) return;
@@ -777,6 +783,7 @@ async function saveSettings(){
   if(p1){ if(!/^\d{4,8}$/.test(p1)){ toast('PIN harus 4–8 angka'); return; } if(p1!==p2){ toast('PIN tidak sama'); return; } }
   await guard(async()=>{
     if(nom!==iuranNominal()){ state.settings.iuranNominal=nom; await fbSet('settings/iuranNominal',nom); logAktivitas('ubah',`Nominal iuran bulanan diubah menjadi ${rupiah(nom)}`); }
+    const jt=Math.min(28,Math.max(1,Number($('stJT').value)||10)); if(jt!==jatuhTempo()){ state.settings.jatuhTempo=jt; await fbSet('settings/jatuhTempo',jt); logAktivitas('ubah',`Jatuh tempo iuran diubah ke tanggal ${jt}`); }
     const ac=$('stAwalCatat').value||null; if((ac||null)!==(state.settings.awalCatat||null)){ state.settings.awalCatat=ac; await fbSet('settings/awalCatat',ac); logAktivitas('ubah',ac?`Tunggakan dihitung mulai ${labelBulan(ac)}`:'Batas awal tunggakan dihapus'); }
     if(p1){ const h=await hashPin(p1); state.settings.pinHash=h; await fbSet('settings/pinHash',h); saveSession(); logAktivitas('ubah','PIN pengurus diganti'); }
     closeModal('settingsBg'); renderAll(); toast('Pengaturan disimpan');
@@ -803,16 +810,16 @@ const iuranSebagian = (k,mid) => iuranRec(k,mid)?.status==='sebagian';
 const joinMonth = m => (m.tglGabung||'').slice(0,7);
 const firstTracked = () => Object.keys(state.iuran).sort()[0] || thisMonth();
 const firstPaidMonth = id => { let f=''; Object.keys(state.iuran||{}).sort().some(k=>{ if(iuranBayar(k,id)>0){ f=k; return true; } return false; }); return f; };
-const startMonth = m => { const b=joinMonth(m) || (m.id&&firstPaidMonth(m.id)) || firstTracked(), a=state.settings.awalCatat; return a&&a>b?a:b; };
+const startMonth = m => { const b=joinMonth(m) || (m.id&&firstPaidMonth(m.id)) || firstTracked(), a=state.settings.awalCatat; return a&&a<=thisMonth()&&a>b?a:b; };
 const noReg = m => { const n=parseInt(String(m.noAnggota||'').replace(/\D/g,''),10); return isNaN(n)?1e9:n; };
 const byUrut = (a,b) => (noReg(a)-noReg(b)) || ((a.urut ?? 1e6)-(b.urut ?? 1e6)) || (a.createdAt||'').localeCompare(b.createdAt||'') || byNama(a,b);
 const tahunList = () => { const ys=new Set([new Date().getFullYear(), new Date().getFullYear()+1]); Object.keys(state.iuran).forEach(k=>ys.add(+k.slice(0,4))); return [...ys].sort((a,b)=>b-a); };
 function monthKeys(from,to){ const out=[]; let [y,m]=from.split('-').map(Number); const [ey,em]=to.split('-').map(Number); while(y<ey||(y===ey&&m<=em)){ out.push(`${y}-${pad2(m)}`); m++; if(m>12){ m=1; y++; } } return out; }
-function expectedMonths(m,y){ const cur=thisMonth(), s=startMonth(m), out=[]; for(let i=1;i<=12;i++){ const k=`${y}-${pad2(i)}`; if(k>cur) break; if(k<s) continue; out.push(k); } return out; }
-function allDueMonths(m){ const s=startMonth(m), cur=thisMonth(); return s>cur ? [] : monthKeys(s,cur); }
+function expectedMonths(m,y){ const cur=lastDueMonth(), s=startMonth(m), out=[]; for(let i=1;i<=12;i++){ const k=`${y}-${pad2(i)}`; if(k>cur) break; if(k<s) continue; out.push(k); } return out; }
+function allDueMonths(m){ const s=startMonth(m), cur=lastDueMonth(); return s>cur ? [] : monthKeys(s,cur); }
 function arrears(m){ const miss=[]; let rp=0; allDueMonths(m).forEach(k=>{ const short=iuranTarget(k,m.id)-iuranBayar(k,m.id); if(short>0){ miss.push(k); rp+=short; } }); return {n:miss.length,rp,months:miss}; }
 function arrearsYear(m,y){ let n=0,rp=0; expectedMonths(m,y).forEach(k=>{ const sh=iuranTarget(k,m.id)-iuranBayar(k,m.id); if(sh>0){ n++; rp+=sh; } }); return {n,rp}; }
-function cellState(m,k){ const cur=thisMonth(); if(iuranLunas(k,m.id)) return 'ok'; if(iuranSebagian(k,m.id)) return 'part'; if(k<startMonth(m)) return 'na'; if(k<cur) return 'late'; if(k===cur) return 'due'; return 'future'; }
+function cellState(m,k){ const cur=thisMonth(); if(iuranLunas(k,m.id)) return 'ok'; if(iuranSebagian(k,m.id)) return 'part'; if(k<startMonth(m)) return 'na'; if(k<=lastDueMonth()) return 'late'; if(k===cur) return 'due'; return 'future'; }
 const STATUS_META = { setahun:{label:'Lunas setahun',color:'#0b8a7c'}, lancar:{label:'Lancar',color:'#5fd6c4'}, tg12:{label:'Menunggak 1–2 bln',color:'#f5b942'}, tg3:{label:'Menunggak 3+ bln',color:'#ff8a65'}, never:{label:'Belum pernah bayar',color:'#e15c53'} };
 function memberStatus(m){
   const a=arrears(m), pernah=Object.keys(state.iuran).some(k=>iuranBayar(k,m.id)>0);
@@ -953,7 +960,7 @@ const logArr = () => Object.values(state.log).sort((a,b)=>(b.waktu||'').localeCo
 function renderDashboard(){
   const all=txArr(), tt=totals(all), bm=thisMonth(), y=new Date().getFullYear(), tb=totals(all.filter(t=>(t.tanggal||'').slice(0,7)===bm));
   $('heroSaldo').textContent=rupiah(tt.saldo); $('heroIn').textContent=rupiah(tb.masuk); $('heroOut').textContent=rupiah(tb.keluar);
-  $('heroAll').textContent=rupiah(tt.masuk); $('heroAllOut').textContent=rupiah(tt.keluar); $('heroAwal').textContent='';
+  $('heroAll').textContent=rupiah(tt.masuk); $('heroAllOut').textContent=rupiah(tt.keluar);
   $('heroUpdated').textContent = ui.loadedAt ? 'Diperbarui '+ui.loadedAt.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}) : 'Transparan';
   $('verTxt').textContent = APP_VER;
   $('noExpenseNotice').style.display = (all.length && !all.some(t=>t.jenis!=='masuk')) ? 'flex' : 'none';
