@@ -591,7 +591,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.34";
+const APP_VER = "v2.36";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -1321,12 +1321,44 @@ function openAbsen(id){
   $('abList').innerHTML=aktifArr().map(m=>`<label class="chk" data-n="${esc((m.nama||'').toLowerCase())}"><input type="checkbox" value="${m.id}" onchange="abCount()" ${k.hadir?.[m.id]?'checked':''}>${avatar(m,'sm')}<span>${esc(m.nama)}</span></label>`).join('')||'<div class="empty">Belum ada anggota</div>';
   $('abQ').value=''; abCount(); closeModal('kegDetailBg'); openModal('absenBg');
 }
-function openRekapHadir(){
+function rekapData(){
   const td=todayStr(), kegAll=kegArr().filter(k=>k.status!=='batal'&&(k.tanggal||'')<=td);
   const rows=aktifArr().map(m=>{ const eligible=kegAll.filter(k=>!joinMonth(m)||(k.tanggal||'').slice(0,7)>=joinMonth(m)), n=eligible.filter(k=>k.hadir?.[m.id]).length; return {m,n,tot:eligible.length,pct:eligible.length?Math.round(n/eligible.length*100):0}; }).sort((a,b)=>b.pct-a.pct||b.n-a.n||byNama(a.m,b.m));
+  return {kegAll,rows};
+}
+function rrect(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+async function downloadRekapImage(){
+  const {kegAll,rows}=rekapData(); if(!kegAll.length){ toast('Belum ada kegiatan yang berlangsung'); return; }
+  const W=1080, PAD=48, RH=64, HEAD=300, TH=64, FOOT=90, H=HEAD+TH+rows.length*RH+FOOT, S=2, F='"Plus Jakarta Sans","Segoe UI",Roboto,Arial,sans-serif';
+  const cv=document.createElement('canvas'); cv.width=W*S; cv.height=H*S; const c=cv.getContext('2d'); c.scale(S,S);
+  c.fillStyle='#f3fbf9'; c.fillRect(0,0,W,H);
+  const g=c.createLinearGradient(0,0,W,HEAD); g.addColorStop(0,'#0b8a7c'); g.addColorStop(1,'#3fcfba'); c.fillStyle=g; c.fillRect(0,0,W,HEAD-30); rrect(c,0,HEAD-70,W,70,0); 
+  c.fillStyle=g; c.beginPath(); c.rect(0,0,W,HEAD-20); c.fill();
+  try{ const im=new Image(); im.src=$('logoImg').src; await im.decode(); c.save(); rrect(c,PAD,PAD,96,96,22); c.clip(); c.drawImage(im,PAD,PAD,96,96); c.restore(); }catch(e){}
+  c.fillStyle='#fff'; c.textBaseline='alphabetic'; c.font=`800 44px ${F}`; c.fillText('Rekap Kehadiran Kegiatan',PAD+120,PAD+44); c.font=`600 24px ${F}`; c.globalAlpha=.92; c.fillText('AXFC • Avanza Xenia Fans Club Chapter Surabaya',PAD+120,PAD+84); c.globalAlpha=1;
+  const avg=Math.round(sum(kegAll.map(k=>Object.keys(k.hadir||{}).length))/kegAll.length), tgl=new Date().toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'});
+  [['Kegiatan berlangsung',kegAll.length],['Rata-rata hadir',avg+' orang'],['Per tanggal',tgl]].forEach(([l,v],i)=>{ const bw=(W-PAD*2-40)/3, x=PAD+i*(bw+20), y=170; c.fillStyle='rgba(255,255,255,.2)'; rrect(c,x,y,bw,86,20); c.fill(); c.fillStyle='rgba(255,255,255,.9)'; c.font=`600 20px ${F}`; c.fillText(l.toUpperCase(),x+22,y+32); c.fillStyle='#fff'; c.font=`800 ${String(v).length>12?26:32}px ${F}`; c.fillText(String(v),x+22,y+68); });
+  let y=HEAD+10; c.fillStyle='#0b6b60'; rrect(c,PAD,y,W-PAD*2,TH-10,16); c.fill(); c.fillStyle='#fff'; c.font=`800 20px ${F}`;
+  const X={no:PAD+22,nama:PAD+80,reg:560,bar:670,pct:W-PAD-24}; c.fillText('NO',X.no,y+34); c.fillText('NAMA ANGGOTA',X.nama,y+34); c.fillText('NO REG',X.reg,y+34); c.fillText('HADIR',X.bar,y+34); c.textAlign='right'; c.fillText('%',X.pct,y+34); c.textAlign='left';
+  y=HEAD+TH+6;
+  rows.forEach((r,i)=>{ const ry=y+i*RH; c.fillStyle=i%2?'#eaf6f3':'#ffffff'; rrect(c,PAD,ry,W-PAD*2,RH-8,14); c.fill();
+    const col=r.pct>=70?'#1fa56b':r.pct>=40?'#e9a82b':'#e0574d';
+    c.fillStyle='#7aa49d'; c.font=`700 20px ${F}`; c.fillText(String(i+1),X.no,ry+36);
+    c.fillStyle='#14352f'; c.font=`700 24px ${F}`; let nm=r.m.nama||''; while(c.measureText(nm).width>450&&nm.length>3) nm=nm.slice(0,-1); c.fillText(nm,X.nama,ry+37);
+    c.fillStyle='#7aa49d'; c.font=`600 20px ${F}`; c.fillText(String(r.m.noAnggota||'-').replace(/^#?/,'#'),X.reg,ry+36);
+    const bw=170, bh=14, by=ry+22; c.fillStyle='#d6e9e5'; rrect(c,X.bar,by,bw,bh,7); c.fill(); if(r.pct>0){ c.fillStyle=col; rrect(c,X.bar,by,Math.max(14,bw*r.pct/100),bh,7); c.fill(); }
+    c.fillStyle='#14352f'; c.font=`700 18px ${F}`; c.fillText(`${r.n}/${r.tot}`,X.bar+bw+12,ry+36);
+    c.fillStyle=col; c.font=`800 24px ${F}`; c.textAlign='right'; c.fillText(r.pct+'%',X.pct,ry+37); c.textAlign='left'; });
+  c.fillStyle='#7aa49d'; c.font=`600 20px ${F}`; c.textAlign='center'; c.fillText('Hijau ≥70%  •  Kuning 40–69%  •  Merah <40%',W/2,H-52); c.fillText('Made in AXFC Surabaya',W/2,H-24); c.textAlign='left';
+  const blob=await new Promise(r=>cv.toBlob(r,'image/png')), name=`Rekap_Kehadiran_AXFC_${todayStr()}.png`;
+  if(/iPhone|iPad|Android/i.test(navigator.userAgent)&&navigator.canShare){ const f=new File([blob],name,{type:'image/png'}); if(navigator.canShare({files:[f]})){ try{ await navigator.share({files:[f]}); return; }catch(e){ if(e&&e.name==='AbortError') return; } } }
+  saveBlob(blob,name); toast('Gambar rekap diunduh ✅');
+}
+function openRekapHadir(){
+  const {kegAll,rows}=rekapData();
   $('dashTitle').textContent='Rekap Kehadiran Kegiatan';
   $('dashBody').innerHTML=kegAll.length?`<div class="dsum"><div><small>Kegiatan berlangsung</small><b>${kegAll.length}</b></div><div><small>Rata-rata hadir</small><b>${Math.round(sum(kegAll.map(k=>Object.keys(k.hadir||{}).length))/kegAll.length)} orang</b></div></div>`+rows.map(r=>`<div class="chk" style="justify-content:space-between;">${avatar(r.m,'sm')}<span style="flex:1;">${esc(r.m.nama)}</span><span class="tag ${r.pct>=70?'ok':r.pct>=40?'warn':'bad'}">${r.n}/${r.tot} • ${r.pct}%</span></div>`).join(''):'<div class="empty" style="padding:18px;">Belum ada kegiatan yang berlangsung</div>';
-  $('dashActs').innerHTML='<button class="btn ghost" onclick="closeModal(\'dashBg\')">Tutup</button>'; openModal('dashBg');
+  $('dashActs').innerHTML='<button class="btn ghost" onclick="closeModal(\'dashBg\')">Tutup</button>'+(kegAll.length?'<button class="btn" onclick="downloadRekapImage()">⬇ Unduh Gambar</button>':''); openModal('dashBg');
 }
 function abCount(){ const all=document.querySelectorAll('#abList input'); $('abCount').textContent=`${[...all].filter(i=>i.checked).length} / ${all.length} hadir`; }
 function abFilter(){ const q=$('abQ').value.trim().toLowerCase(); document.querySelectorAll('#abList .chk').forEach(l=>l.style.display=!q||l.dataset.n.includes(q)?'':'none'); }
