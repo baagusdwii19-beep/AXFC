@@ -276,6 +276,7 @@
   #splash .sp-pri{background:#fff;color:#0b8a7c;box-shadow:0 10px 26px rgba(0,60,50,.28);margin-bottom:11px;}
   #splash .sp-sec{background:rgba(255,255,255,.16);color:#fff;border:1.5px solid rgba(255,255,255,.55);}
   #splash .sp-foot{margin-top:22px;font-size:11px;font-weight:600;opacity:.8;}
+  .medit.mdel{right:auto;left:8px;color:#d6453d;}
   .mcard{position:relative;} .medit{position:absolute;top:8px;right:8px;z-index:2;border:0;border-radius:999px;background:rgba(255,255,255,.95);color:#0b8a7c;font:inherit;font-size:11.5px;font-weight:800;padding:6px 11px;box-shadow:0 3px 10px rgba(0,60,50,.25);cursor:pointer;}
   .modal label.f{min-width:0;} .modal input,.modal select,.modal textarea{max-width:100%;min-width:0;}
   .modal input[type=date],.modal input[type=month]{-webkit-appearance:none;appearance:none;width:100%;display:block;min-height:46px;text-align:left;}
@@ -486,7 +487,7 @@
   <div class="row"><label class="f"><span>No. Polisi</span><input id="mPlat" placeholder="L 1234 XX" style="text-transform:uppercase;"></label><label class="f"><span>Tipe Mobil</span><select id="mTipe"><option value="">— Belum diisi —</option><option>Avanza</option><option>Veloz</option><option>Xenia</option><option>Lainnya</option></select></label></div>
   <div class="row"><label class="f"><span>No. HP / WA</span><input id="mHp" type="tel" placeholder="08xx"></label><label class="f"><span>Jabatan</span><select id="mJabatan"></select></label></div>
   <div class="row"><label class="f"><span>Status</span><select id="mStatus"><option value="aktif">Aktif</option><option value="nonaktif">Nonaktif</option></select></label></div>
-  <div class="actions"><button class="btn ghost" onclick="closeModal('memberBg')">Batal</button><button class="btn" id="mSaveBtn" onclick="saveMember()">Simpan</button></div>
+  <div class="actions"><button class="btn danger" id="mDelBtn" style="display:none;margin-right:auto;" onclick="deleteMember($('mId').value)">Hapus</button><button class="btn ghost" onclick="closeModal('memberBg')">Batal</button><button class="btn" id="mSaveBtn" onclick="saveMember()">Simpan</button></div>
 </div></div>
 
 <div class="modal-bg" id="dashBg"><div class="modal wide"><h3 id="dashTitle"></h3><div id="dashBody" style="max-height:62vh;overflow:auto;margin:0 -4px;padding:0 4px;"></div><div class="actions" id="dashActs"><button class="btn ghost" onclick="closeModal('dashBg')">Tutup</button></div></div></div>
@@ -577,7 +578,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.28";
+const APP_VER = "v2.29";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -1024,7 +1025,7 @@ function renderAnggota(){
   $('memberEmpty').style.display=list.length?'none':'block';
   $('memberGrid').innerHTML=list.map(m=>{ const a=arrears(m);
     const tag = m.status==='nonaktif' ? '<span class="tag gray">Nonaktif</span>' : a.n===0 ? '<span class="tag ok">Iuran lancar</span>' : `<span class="tag ${a.n>=3?'bad':'warn'}">Tunggak ${a.n} bln</span>`;
-    return `<div class="mcard" onclick="openMemberDetail('${m.id}')"><button class="medit admin-only" title="Edit profil" onclick="event.stopPropagation();openMemberModal('${m.id}')">✏️ Edit</button><div class="mcar">${m.fotoMobil?`<img src="${esc(m.fotoMobil)}" alt="" loading="lazy">`:'🚗'}${m.plat?`<span class="plate">${esc(m.plat)}</span>`:''}</div>
+    return `<div class="mcard" onclick="openMemberDetail('${m.id}')"><button class="medit mdel admin-only" title="Hapus anggota" onclick="event.stopPropagation();deleteMember('${m.id}')">🗑 Hapus</button><button class="medit admin-only" title="Edit profil" onclick="event.stopPropagation();openMemberModal('${m.id}')">✏️ Edit</button><div class="mcar">${m.fotoMobil?`<img src="${esc(m.fotoMobil)}" alt="" loading="lazy">`:'🚗'}${m.plat?`<span class="plate">${esc(m.plat)}</span>`:''}</div>
       <div class="mbody">${avatar(m,'',true)}<div class="mname">${esc(m.nama)}</div><div class="mmeta">${esc(m.noAnggota||'-')} • ${esc(m.tipe||'-')}</div>
       <div class="mtags"><span class="tag info">${esc(m.jabatan||'Anggota')}</span>${tag}</div></div></div>`; }).join('');
 }
@@ -1057,6 +1058,7 @@ function openMemberModal(id){
   ['mFotoProfil','mFotoMobil'].forEach(i=>$(i).value='');
   const pp=$('mFotoProfilPrev'), pm=$('mFotoMobilPrev');
   pp.style.display=m?.fotoProfil?'block':'none'; pp.src=m?.fotoProfil||''; pm.style.display=m?.fotoMobil?'block':'none'; pm.src=m?.fotoMobil||'';
+  $('mDelBtn').style.display=id?'':'none';
   closeModal('memberDetailBg'); openModal('memberBg');
 }
 async function saveMember(){
@@ -1076,8 +1078,8 @@ async function saveMember(){
 }
 async function deleteMember(id){
   if(needAdmin()) return; const m=state.members[id]; if(!m) return;
-  if(!await confirmDialog(`Hapus ${m.nama}?`,'Riwayat iuran & transaksinya tetap tersimpan di kas.')) return;
-  await guard(async()=>{ delete state.members[id]; await fbDelete('members/'+id); logAktivitas('hapus',`Anggota ${m.nama} dihapus`); closeModal('memberDetailBg'); renderAll(); toast('Anggota dihapus'); });
+  if(!await confirmDialog(`Hapus ${m.nama}?`,'Data anggota ini dihapus dari daftar. Transaksi iuran yang sudah masuk tetap tersimpan di kas, jadi saldo tidak berubah.')) return;
+  await guard(async()=>{ delete state.members[id]; await fbDelete('members/'+id); logAktivitas('hapus',`Anggota ${m.nama} dihapus`); closeModal('memberDetailBg'); closeModal('memberBg'); renderAll(); toast('Anggota dihapus'); });
 }
 
 /* ======================= IURAN ======================= */
