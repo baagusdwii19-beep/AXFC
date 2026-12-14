@@ -421,6 +421,7 @@
     <div class="page-head"><h2 class="section-title">Kegiatan</h2>
       <div class="acts"><button class="btn admin-only" onclick="openKegModal()">+ Tambah Kegiatan</button></div></div>
     <div class="filters" id="kegChips" style="gap:6px;"></div>
+    <div style="margin:0 0 10px;"><button class="btn ghost small" onclick="openRekapHadir()">📊 Rekap kehadiran anggota</button></div>
     <div id="kegList"></div>
   </div>
 
@@ -524,8 +525,9 @@
 <div class="modal-bg" id="absenBg"><div class="modal">
   <h3>Catat Kehadiran</h3><input type="hidden" id="abKeg">
   <p class="hint" id="abInfo"></p>
-  <div class="row" style="margin-bottom:6px;"><button class="btn ghost small" onclick="abAll(true)">Pilih semua</button><button class="btn ghost small" onclick="abAll(false)">Kosongkan</button></div>
-  <div id="abList"></div>
+  <input type="search" id="abQ" placeholder="🔍 Cari nama anggota…" oninput="abFilter()" style="margin-bottom:8px;">
+  <div class="row" style="margin-bottom:6px;align-items:center;"><button class="btn ghost small" onclick="abAll(true)">Pilih semua</button><button class="btn ghost small" onclick="abAll(false)">Kosongkan</button><b id="abCount" style="margin-left:auto;color:var(--go,#0b8a7c);font-size:13px;"></b></div>
+  <div id="abList" style="max-height:52vh;overflow:auto;"></div>
   <div class="actions"><button class="btn ghost" onclick="closeModal('absenBg')">Batal</button><button class="btn" onclick="saveAbsen()">Simpan</button></div>
 </div></div>
 
@@ -578,7 +580,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.29";
+const APP_VER = "v2.30";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -1250,6 +1252,7 @@ function renderKegiatan(){
     return `<div class="kcard" onclick="openKegDetail('${k.id}')"><div class="kdate"><b>${d.getDate()}</b><small>${BLN_PENDEK[d.getMonth()]}</small></div>
       <div class="kinfo"><div class="row" style="gap:8px;justify-content:space-between;"><div class="kname">${esc(k.nama)}</div><span class="tag ${st.c}">${st.t}</span></div>
       <div class="kmeta">📍 ${esc(k.lokasi||'-')}${k.jam?' • 🕒 '+esc(k.jam):''}${hadir?` • 👥 ${hadir} hadir`:''}</div>
+      <div class="admin-only" style="margin-top:8px;"><button class="btn small ${hadir?'ghost':''}" onclick="event.stopPropagation();openAbsen('${k.id}')">${hadir?'✏️ Ubah absensi':'✅ Absen kehadiran'}</button></div>
       ${ang||real?`<div class="kbud"><span>Realisasi ${rupiah(real)}</span><span>${ang?'dari anggaran '+rupiah(ang):'tanpa anggaran'}</span></div>${ang?`<div class="bar ${real>ang?'over':''}"><i style="width:${pct}%"></i></div>`:''}`:''}</div></div>`; }).join('') : '<div class="empty"><span class="ico">🏁</span>Belum ada kegiatan</div>';
 }
 function openKegModal(id){
@@ -1285,10 +1288,19 @@ function openKegDetail(id){
 }
 function openAbsen(id){
   if(needAdmin()) return; const k=state.kegiatan[id]; $('abKeg').value=id; $('abInfo').textContent=`${k.nama} • ${fmtDate(k.tanggal)}`;
-  $('abList').innerHTML=aktifArr().map(m=>`<label class="chk"><input type="checkbox" value="${m.id}" ${k.hadir?.[m.id]?'checked':''}>${avatar(m,'sm')}<span>${esc(m.nama)}</span></label>`).join('')||'<div class="empty">Belum ada anggota</div>';
-  closeModal('kegDetailBg'); openModal('absenBg');
+  $('abList').innerHTML=aktifArr().map(m=>`<label class="chk" data-n="${esc((m.nama||'').toLowerCase())}"><input type="checkbox" value="${m.id}" onchange="abCount()" ${k.hadir?.[m.id]?'checked':''}>${avatar(m,'sm')}<span>${esc(m.nama)}</span></label>`).join('')||'<div class="empty">Belum ada anggota</div>';
+  $('abQ').value=''; abCount(); closeModal('kegDetailBg'); openModal('absenBg');
 }
-function abAll(v){ document.querySelectorAll('#abList input').forEach(i=>i.checked=v); }
+function openRekapHadir(){
+  const td=todayStr(), kegAll=kegArr().filter(k=>k.status!=='batal'&&(k.tanggal||'')<=td);
+  const rows=aktifArr().map(m=>{ const eligible=kegAll.filter(k=>!joinMonth(m)||(k.tanggal||'').slice(0,7)>=joinMonth(m)), n=eligible.filter(k=>k.hadir?.[m.id]).length; return {m,n,tot:eligible.length,pct:eligible.length?Math.round(n/eligible.length*100):0}; }).sort((a,b)=>b.pct-a.pct||b.n-a.n||byNama(a.m,b.m));
+  $('dashTitle').textContent='Rekap Kehadiran Kegiatan';
+  $('dashBody').innerHTML=kegAll.length?`<div class="dsum"><div><small>Kegiatan berlangsung</small><b>${kegAll.length}</b></div><div><small>Rata-rata hadir</small><b>${Math.round(sum(kegAll.map(k=>Object.keys(k.hadir||{}).length))/kegAll.length)} orang</b></div></div>`+rows.map(r=>`<div class="chk" style="justify-content:space-between;">${avatar(r.m,'sm')}<span style="flex:1;">${esc(r.m.nama)}</span><span class="tag ${r.pct>=70?'ok':r.pct>=40?'warn':'bad'}">${r.n}/${r.tot} • ${r.pct}%</span></div>`).join(''):'<div class="empty" style="padding:18px;">Belum ada kegiatan yang berlangsung</div>';
+  $('dashActs').innerHTML='<button class="btn ghost" onclick="closeModal(\'dashBg\')">Tutup</button>'; openModal('dashBg');
+}
+function abCount(){ const all=document.querySelectorAll('#abList input'); $('abCount').textContent=`${[...all].filter(i=>i.checked).length} / ${all.length} hadir`; }
+function abFilter(){ const q=$('abQ').value.trim().toLowerCase(); document.querySelectorAll('#abList .chk').forEach(l=>l.style.display=!q||l.dataset.n.includes(q)?'':'none'); }
+function abAll(v){ document.querySelectorAll('#abList .chk').forEach(l=>{ if(l.style.display!=='none') l.querySelector('input').checked=v; }); abCount(); }
 async function saveAbsen(){
   if(needAdmin()) return; const id=$('abKeg').value, k=state.kegiatan[id], hadir={};
   document.querySelectorAll('#abList input:checked').forEach(i=>hadir[i.value]=true);
