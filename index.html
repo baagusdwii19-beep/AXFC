@@ -348,7 +348,7 @@
     <button data-view="kegiatan">Kegiatan</button>
     <button data-view="galeri">Galeri</button>
     <button data-view="laporan">Laporan</button>
-    <button data-view="aktivitas">Aktivitas</button>
+    <button data-view="aktivitas" class="admin-only">Aktivitas</button>
   </nav>
 </header>
 
@@ -438,7 +438,7 @@
     <div class="page-head"><h2 class="section-title">Kegiatan</h2>
       <div class="acts"><button class="btn admin-only" onclick="openKegModal()">+ Tambah Kegiatan</button></div></div>
     <div class="filters" id="kegChips" style="gap:6px;"></div>
-    <div style="margin:0 0 10px;"><button class="btn ghost small" onclick="openRekapHadir()">📊 Rekap kehadiran anggota</button></div>
+    <div class="admin-only" style="margin:0 0 10px;"><button class="btn ghost small" onclick="openRekapHadir()">📊 Rekap kehadiran anggota</button></div>
     <div id="kegList"></div>
   </div>
 
@@ -454,7 +454,7 @@
   <div class="view" id="view-laporan">
     <div id="printHead"><div style="font-size:20px;font-weight:800;color:#0b8a7c;">Laporan Keuangan AXFC</div><div style="font-size:12px;color:#555;" id="printSub"></div></div>
     <div class="page-head no-print"><h2 class="section-title">Laporan Keuangan</h2>
-      <div class="acts"><button class="btn ghost small" onclick="window.print()">🖨 Cetak / PDF</button><button class="btn small" onclick="exportExcel()">⬇ Excel</button></div></div>
+      <div class="acts admin-only"><button class="btn ghost small" onclick="window.print()">🖨 Cetak / PDF</button><button class="btn small" onclick="exportExcel()">⬇ Excel</button></div></div>
     <div class="filters no-print">
       <select id="lapMode" onchange="onLapMode()"><option value="bulan">Bulanan</option><option value="tahun">Tahunan</option><option value="semua">Semua waktu</option></select>
       <input type="month" id="lapBulan" onchange="renderLaporan()">
@@ -513,10 +513,10 @@
     <label class="f" style="text-align:center;align-items:center;"><span>Foto Mobil</span><img id="mFotoMobilPrev" class="imgprev" style="border-radius:12px;"><input type="file" accept="image/*" id="mFotoMobil" onchange="prevPhoto('mFotoMobil','mFotoMobilPrev')"></label>
   </div>
   <div class="row"><label class="f"><span>Nama Lengkap</span><input id="mNama" placeholder="Nama lengkap"></label></div>
-  <div class="row"><label class="f"><span>No. Reg</span><input id="mNo" placeholder="#2800"></label><label class="f"><span>Mulai Iuran (bulan)</span><input type="month" id="mTgl"></label></div>
+  <div class="row"><label class="f admin-only"><span>No. Reg</span><input id="mNo" placeholder="#2800"></label><label class="f admin-only"><span>Mulai Iuran (bulan)</span><input type="month" id="mTgl"></label></div>
   <div class="row"><label class="f"><span>No. Polisi</span><input id="mPlat" placeholder="L 1234 XX" style="text-transform:uppercase;"></label><label class="f"><span>Tipe Mobil</span><select id="mTipe"><option value="">— Belum diisi —</option><option>Avanza</option><option>Veloz</option><option>Xenia</option><option>Lainnya</option></select></label></div>
-  <div class="row"><label class="f"><span>No. HP / WA</span><input id="mHp" type="tel" placeholder="08xx"></label><label class="f"><span>Jabatan</span><select id="mJabatan"></select></label></div>
-  <div class="row"><label class="f"><span>Status</span><select id="mStatus"><option value="aktif">Aktif</option><option value="nonaktif">Nonaktif</option></select></label></div>
+  <div class="row"><label class="f"><span>No. HP / WA</span><input id="mHp" type="tel" placeholder="08xx"></label><label class="f admin-only"><span>Jabatan</span><select id="mJabatan"></select></label></div>
+  <div class="row admin-only"><label class="f"><span>Status</span><select id="mStatus"><option value="aktif">Aktif</option><option value="nonaktif">Nonaktif</option></select></label></div>
   <div class="actions"><button class="btn danger" id="mDelBtn" style="display:none;margin-right:auto;" onclick="deleteMember($('mId').value)">Hapus</button><button class="btn ghost" onclick="closeModal('memberBg')">Batal</button><button class="btn" id="mSaveBtn" onclick="saveMember()">Simpan</button></div>
 </div></div>
 
@@ -609,7 +609,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.39";
+const APP_VER = "v2.40";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -648,7 +648,7 @@ function labelBulanPanjang(k){ const [y,m]=String(k).split('-'); return `${BLN_P
 function initials(n){ return (n||'?').trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase(); }
 function cfgReady(){ return !!FIREBASE_DB_URL; }
 function isAdmin(){ return session.admin; }
-function actor(){ return session.nama || 'Pengurus'; }
+function actor(){ return session.nama || (isAdmin()?'Pengurus':'Anggota'); }
 function sum(a){ return a.reduce((s,x)=>s+(Number(x)||0),0); }
 function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),2600); }
 function needAdmin(){ if(!isAdmin()){ toast('Fitur ini khusus pengurus — login dulu'); return true; } return false; }
@@ -1084,7 +1084,7 @@ function renderAnggota(){
   $('memberEmpty').style.display=list.length?'none':'block';
   $('memberGrid').innerHTML=list.map(m=>{ const a=arrears(m);
     const tag = m.status==='nonaktif' ? '<span class="tag gray">Nonaktif</span>' : a.n===0 ? '<span class="tag ok">Iuran lancar</span>' : `<span class="tag ${a.n>=3?'bad':'warn'}">Tunggak ${a.n} bln</span>`;
-    return `<div class="mcard" onclick="openMemberDetail('${m.id}')"><button class="medit mdel admin-only" title="Hapus anggota" onclick="event.stopPropagation();deleteMember('${m.id}')">🗑 Hapus</button><button class="medit admin-only" title="Edit profil" onclick="event.stopPropagation();openMemberModal('${m.id}')">✏️ Edit</button><div class="mcar">${m.fotoMobil?`<img src="${esc(m.fotoMobil)}" alt="" loading="lazy">`:'🚗'}${m.plat?`<span class="plate">${esc(m.plat)}</span>`:''}</div>
+    return `<div class="mcard" onclick="openMemberDetail('${m.id}')"><button class="medit mdel admin-only" title="Hapus anggota" onclick="event.stopPropagation();deleteMember('${m.id}')">🗑 Hapus</button><button class="medit" title="Edit profil" onclick="event.stopPropagation();openMemberModal('${m.id}')">✏️ Edit</button><div class="mcar">${m.fotoMobil?`<img src="${esc(m.fotoMobil)}" alt="" loading="lazy">`:'🚗'}${m.plat?`<span class="plate">${esc(m.plat)}</span>`:''}</div>
       <div class="mbody">${avatar(m,'',true)}<div class="mname">${esc(m.nama)}</div><div class="mmeta">${esc(m.noAnggota||'-')} • ${esc(m.tipe||'-')}</div>
       <div class="mtags"><span class="tag info">${esc(m.jabatan||'Anggota')}</span>${tag}</div></div></div>`; }).join('');
 }
@@ -1104,12 +1104,12 @@ function openMemberDetail(id){
       ${isAdmin()?`<div><small>No. HP</small><b>${esc(m.hp||'-')}</b></div>`:''}</div>
     ${iuranHtml||'<div class="hint">Belum ada riwayat iuran.</div>'}
     <div class="actions">${isAdmin()&&wa?`<a class="btn ghost" style="text-decoration:none;" target="_blank" rel="noopener" href="https://wa.me/${wa}">💬 WhatsApp</a>`:''}
-      <button class="btn danger admin-only" onclick="deleteMember('${id}')">Hapus</button><button class="btn coral admin-only" onclick="openMemberModal('${id}')">Edit</button><button class="btn ghost" onclick="closeModal('memberDetailBg')">Tutup</button></div>`;
+      <button class="btn danger admin-only" onclick="deleteMember('${id}')">Hapus</button><button class="btn coral" onclick="openMemberModal('${id}')">Edit</button><button class="btn ghost" onclick="closeModal('memberDetailBg')">Tutup</button></div>`;
   openModal('memberDetailBg');
 }
 function nextNoAnggota(){ let n=memberArr().length+1, no; do{ no=`AXFC-${String(n).padStart(3,'0')}`; n++; }while(memberArr().some(m=>m.noAnggota===no)); return no; }
 function openMemberModal(id){
-  if(needAdmin()) return;
+  if(!id && needAdmin()) return;
   const m=id?state.members[id]:null;
   $('mTitle').textContent=m?'Edit Anggota':'Tambah Anggota'; $('mId').value=id||'';
   $('mNama').value=m?.nama||''; $('mNo').value=m?.noAnggota||''; $('mTgl').value=(m?.tglGabung||'').slice(0,7)||thisMonth();
@@ -1117,16 +1117,17 @@ function openMemberModal(id){
   ['mFotoProfil','mFotoMobil'].forEach(i=>$(i).value='');
   const pp=$('mFotoProfilPrev'), pm=$('mFotoMobilPrev');
   pp.style.display=m?.fotoProfil?'block':'none'; pp.src=m?.fotoProfil||''; pm.style.display=m?.fotoMobil?'block':'none'; pm.src=m?.fotoMobil||'';
-  $('mDelBtn').style.display=id?'':'none';
+  $('mDelBtn').style.display=(id&&isAdmin())?'':'none';
   closeModal('memberDetailBg'); openModal('memberBg');
 }
 async function saveMember(){
-  if(needAdmin()) return;
+  const adm=isAdmin(); if(!adm && !$('mId').value){ needAdmin(); return; }
   const nama=$('mNama').value.trim(); if(!nama){ toast('Nama wajib diisi'); return; }
   const editId=$('mId').value, id=editId||uid(), old=state.members[id]||{}, btn=$('mSaveBtn');
   btn.disabled=true; btn.innerHTML='<span class="spinner"></span>'; ui.uploadFailed=false;
   const [fp,fm]=await Promise.all([tryUpload($('mFotoProfil').files[0],'axfc-member-profil'),tryUpload($('mFotoMobil').files[0],'axfc-member-mobil')]);
-  const m={...old, nama, noAnggota:$('mNo').value.trim(), tglGabung:($('mTgl').value||old.tglGabung||'').slice(0,7),tglGabungPerkiraan:(($('mTgl').value||'')===(old.tglGabung||'').slice(0,7))?old.tglGabungPerkiraan:false, plat:$('mPlat').value.trim().toUpperCase(), tipe:$('mTipe').value, hp:$('mHp').value.trim(), jabatan:$('mJabatan').value, status:$('mStatus').value, createdAt:old.createdAt||nowIso()};
+  const m={...old, nama, plat:$('mPlat').value.trim().toUpperCase(), tipe:$('mTipe').value, hp:$('mHp').value.trim(), createdAt:old.createdAt||nowIso()};
+  if(adm) Object.assign(m,{noAnggota:$('mNo').value.trim(), tglGabung:($('mTgl').value||old.tglGabung||'').slice(0,7),tglGabungPerkiraan:(($('mTgl').value||'')===(old.tglGabung||'').slice(0,7))?old.tglGabungPerkiraan:false, jabatan:$('mJabatan').value, status:$('mStatus').value});
   if(fp) m.fotoProfil=fp; if(fm) m.fotoMobil=fm;
   await guard(async()=>{
     state.members[id]=m; await fbSet('members/'+id,m);
