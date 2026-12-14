@@ -357,7 +357,6 @@
     </div>
     <div class="notice admin-only" id="importBanner" style="display:none;">📥 <span>Database masih kosong. Masukkan data anggota &amp; iuran dari Excel Laporan Kas sekarang?</span><button class="btn small" onclick="openImport()">Impor data</button></div>
     <div class="notice warn" id="noExpenseNotice" style="display:none;">💡 <span>Belum ada pengeluaran yang dicatat, jadi saldo di atas masih sama dengan total iuran masuk. Catat pengeluaran (konsumsi, kopdar, dll.) lewat <b>Kas → + Pengeluaran</b>, dan tambahkan <b>Saldo Awal</b> kalau ada kas dari sebelum 2025, supaya saldo sesuai kondisi sebenarnya.</span></div>
-    <div class="notice" id="publicNotice">🔍 <span>Kas AXFC dikelola terbuka: setiap pemasukan, pengeluaran, dan perubahan data tercatat di <b>Aktivitas</b> dan bisa dilihat semua anggota.</span></div>
     <div class="stats" id="dashStats"></div>
     <div class="card" id="dashFotoCard" style="display:none;"><div class="card-title">Foto Kegiatan <button class="link-btn" onclick="goView('galeri')">Lihat semua →</button></div><div class="dfoto" id="dashFoto"></div></div>
     <div class="g2">
@@ -576,7 +575,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.17";
+const APP_VER = "v2.18";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -726,7 +725,6 @@ function applyMode(){
   document.body.classList.toggle('is-admin', session.admin);
   $('roleName').textContent = session.admin ? session.nama : 'Mode Lihat';
   $('btnLogin').style.display = session.admin ? 'none' : '';
-  $('publicNotice').style.display = session.admin ? 'none' : 'flex';
 }
 function openSettings(){
   if(needAdmin()) return;
