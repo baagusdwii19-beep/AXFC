@@ -575,7 +575,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.23";
+const APP_VER = "v2.24";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -972,7 +972,7 @@ function openDash(kind){
     const tot=sum(list.map(t=>t.jumlah)), g={}; list.forEach(t=>{ const k=kategoriOf(t); g[k]=(g[k]||0)+Number(t.jumlah||0); });
     const rows=Object.entries(g).sort((a,b)=>b[1]-a[1]);
     title=`${masuk?'Pemasukan':'Pengeluaran'} ${scope==='bulan'?labelBulanPanjang(bm):'(semua waktu)'}`;
-    body=list.length?`<div class="dsum"><div><small>Total ${masuk?'pemasukan':'pengeluaran'}</small><b>${rupiah(tot)}</b></div><div><small>Jumlah transaksi</small><b>${list.length}</b></div></div><div class="dsec">Per kategori</div><table class="rt"><tbody>${rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${rupiah(v)}</td><td class="r">${tot?Math.round(v/tot*100):0}%</td></tr>`).join('')}</tbody></table><div class="dsec">Rincian</div>`+kasRows(list.slice().sort((a,b)=>(b.tanggal||'').localeCompare(a.tanggal||''))).map(r=>r.group?grpHTML(r,false):txItem(r.t,false)).join(''):`<div class="empty" style="padding:18px;">Belum ada ${masuk?'pemasukan':'pengeluaran'}</div>`;
+    body=list.length?`<div class="dsum"><div><small>Total ${masuk?'pemasukan':'pengeluaran'}</small><b>${rupiah(tot)}</b></div><div><small>Jumlah transaksi</small><b>${list.length}</b></div></div><div class="dsec">Ringkasan</div><table class="rt"><tbody>${rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${rupiah(v)}</td><td class="r">${tot?Math.round(v/tot*100):0}%</td></tr>`).join('')}</tbody></table>`+rows.map(([k,v])=>`<div class="dsec">${esc(k)} <b>(${rupiah(v)})</b></div>`+kasRows(list.filter(t=>kategoriOf(t)===k).sort((x,y)=>(y.tanggal||'').localeCompare(x.tanggal||''))).map(r=>r.group?grpHTML(r,false):txItem(r.t,false)).join('')).join(''):`<div class="empty" style="padding:18px;">Belum ada ${masuk?'pemasukan':'pengeluaran'}</div>`;
     acts=closeBtn+goBtn('Buka Kas',`goView('kas')`);
   } else if(kind==='anggota'){
     title=`Anggota Aktif (${aktif.length})`;
