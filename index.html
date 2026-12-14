@@ -292,6 +292,17 @@
   @media(max-width:560px){ table.lap .hide-sm{display:none;} table.lap{font-size:11.5px;} table.lap th{font-size:9.5px;letter-spacing:.2px;padding:8px 3px;} table.lap td{padding:9px 3px;} .lap-names{font-size:10.5px;} }
 .dfoto{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}.dfoto .p{position:relative;aspect-ratio:1/1;border-radius:14px;overflow:hidden;background:#e6f4f1;cursor:pointer;}.dfoto img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s;}.dfoto .p:hover img{transform:scale(1.05);}.dfoto .p span{position:absolute;left:0;right:0;bottom:0;padding:16px 8px 6px;font-size:11px;font-weight:700;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.55));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}@media(min-width:760px){.dfoto{grid-template-columns:repeat(6,1fr);}}
 .dacc{border:1px solid #dcefea;border-radius:14px;margin:8px 0;background:#fff;overflow:hidden;}.dacc summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;font-weight:700;color:#0b6b60;background:#f1faf8;}.dacc summary::-webkit-details-marker{display:none;}.dacc summary:after{content:'▾';margin-left:4px;transition:transform .2s;color:#0b8a7c;}.dacc[open] summary:after{transform:rotate(180deg);}.dacc summary span{flex:1;}.dacc[open] summary{border-bottom:1px solid #dcefea;}.dacc>.tx,.dacc>div{padding-left:10px;padding-right:10px;}
+.clockcard{position:relative;overflow:hidden;border-radius:26px;padding:22px 24px 20px;margin-bottom:14px;color:#fff;background:linear-gradient(135deg,#0b8a7c 0%,#1fb7a3 55%,#58dcc8 100%);box-shadow:0 14px 34px rgba(11,138,124,.28);}
+.clockcard:before{content:'';position:absolute;right:-60px;top:-70px;width:230px;height:230px;border-radius:50%;background:rgba(255,255,255,.14);}
+.clockcard:after{content:'';position:absolute;right:50px;bottom:-90px;width:180px;height:180px;border-radius:50%;background:rgba(255,255,255,.09);}
+.clockcard>*{position:relative;z-index:1;}
+.cc-greet{font-size:clamp(26px,7vw,38px);font-weight:800;letter-spacing:-.5px;line-height:1.15;}
+.cc-date{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:clamp(14px,3.8vw,17px);font-weight:600;opacity:.95;}
+.cc-time{margin-top:10px;display:flex;align-items:baseline;gap:4px;font-variant-numeric:tabular-nums;}
+.cc-time b{font-size:clamp(46px,14vw,68px);font-weight:800;letter-spacing:-1.5px;line-height:1;text-shadow:0 3px 14px rgba(0,60,50,.25);}
+.cc-time span{font-size:clamp(22px,6.5vw,32px);font-weight:700;opacity:.72;}
+.cc-time em{font-style:normal;font-size:clamp(15px,4.2vw,20px);font-weight:800;opacity:.75;margin-left:8px;letter-spacing:1px;}
+.cc-chip{display:inline-block;margin-top:14px;padding:8px 16px;border-radius:999px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.28);font-size:13.5px;font-weight:700;backdrop-filter:blur(6px);}
 </style>
 </head>
 <body>
@@ -348,9 +359,15 @@
 
   <!-- BERANDA -->
   <div class="view active" id="view-dashboard">
+    <div class="clockcard">
+      <div class="cc-greet"><span id="ccGreet">Selamat datang</span> <span id="ccEmo">👋</span></div>
+      <div class="cc-date"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span id="ccDate">-</span></div>
+      <div class="cc-time"><b id="ccHm">--:--</b><span id="ccSec">:--</span><em>WIB</em></div>
+      <div class="cc-chip">AXFC Chapter Surabaya</div>
+    </div>
     <div class="hero" style="cursor:pointer;" onclick="openDash('saldo')" title="Ketuk untuk rincian">
       <div class="hero-top"><span>Saldo Kas Organisasi</span><span class="live" id="heroUpdated">Transparan</span></div>
-      <div class="hero-amt mono" id="heroSaldo" style="margin-bottom:2px;">Rp 0</div><div id="heroClock" style="font-size:12.5px;opacity:.95;font-weight:700;margin-bottom:12px;min-height:16px;"></div>
+      <div class="hero-amt mono" id="heroSaldo" style="margin-bottom:2px;">Rp 0</div><div style="height:10px;"></div>
       <div class="hero-row">
         <div class="tap" onclick="event.stopPropagation();openDash('in-bulan')"><small>Pemasukan bulan ini</small><b id="heroIn">Rp 0</b></div>
         <div class="tap" onclick="event.stopPropagation();openDash('out-bulan')"><small>Pengeluaran bulan ini</small><b id="heroOut">Rp 0</b></div>
@@ -592,7 +609,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.37";
+const APP_VER = "v2.38";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -614,9 +631,12 @@ const nowIso = () => new Date().toISOString();
 function rupiah(n){ n = Number(n)||0; return (n<0?'-':'') + 'Rp ' + Math.abs(n).toLocaleString('id-ID'); }
 function compact(n){ n=Number(n)||0; if(n>=1e6) return (n/1e6).toFixed(1).replace('.',',').replace(',0','')+'jt'; if(n>=1e3) return Math.round(n/1e3)+'rb'; return String(n); }
 function todayStr(){ const d=new Date(); return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`; }
-function tickClock(){ const el=$('heroClock'); if(!el) return; const d=new Date(), o={timeZone:'Asia/Jakarta'};
-  el.textContent=`🗓 ${d.toLocaleDateString('id-ID',{...o,weekday:'long',day:'numeric',month:'long',year:'numeric'})} • 🕒 ${d.toLocaleTimeString('id-ID',{...o,hour:'2-digit',minute:'2-digit'}).replace(':','.')} WIB`; }
-setInterval(tickClock,15000); document.addEventListener('DOMContentLoaded',tickClock);
+function tickClock(){ const el=$('ccHm'); if(!el) return; const d=new Date(), o={timeZone:'Asia/Jakarta'};
+  const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{...o,hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).formatToParts(d).map(x=>[x.type,x.value])), h=+p.hour%24;
+  el.textContent=`${pad2(h)}:${p.minute}`; $('ccSec').textContent=':'+p.second;
+  $('ccDate').textContent=d.toLocaleDateString('id-ID',{...o,weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  const [g,e]=h>=4&&h<11?['Selamat pagi','☀️']:h>=11&&h<15?['Selamat siang','🌤️']:h>=15&&h<18?['Selamat sore','🌇']:['Selamat malam','🌙']; $('ccGreet').textContent=g; $('ccEmo').textContent=e; }
+setInterval(tickClock,1000); document.addEventListener('DOMContentLoaded',tickClock);
 function jatuhTempo(){ const n=Number(state.settings.jatuhTempo); return n>=1&&n<=28?n:10; }
 function lastDueMonth(){ const t=todayStr(), d=+t.slice(8,10); if(d>jatuhTempo()) return t.slice(0,7); let y=+t.slice(0,4), m=+t.slice(5,7)-1; if(m<1){ m=12; y--; } return `${y}-${pad2(m)}`; }
 function thisMonth(){ return todayStr().slice(0,7); }
