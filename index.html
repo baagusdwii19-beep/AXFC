@@ -90,11 +90,11 @@
   .live{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.18);padding:4px 10px;border-radius:999px;}
   .live:before{content:"";width:7px;height:7px;border-radius:50%;background:#b6ffe9;box-shadow:0 0 0 3px rgba(182,255,233,.3);}
   .hero-amt{font-size:clamp(30px,7vw,44px);font-weight:800;margin:8px 0 14px;letter-spacing:-.5px;}
-  .hero-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+  .hero-row{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;}
   .hero-row div{background:rgba(255,255,255,.14);border-radius:14px;padding:10px 12px;}
   .hero-row small{display:block;font-size:10.5px;opacity:.85;font-weight:600;letter-spacing:.3px;}
   .hero-row b{display:block;font-size:14px;margin-top:2px;}
-  @media(max-width:560px){.hero-row{grid-template-columns:1fr 1fr;}.hero-row div:last-child{grid-column:1/-1;}}
+  
   .notice{display:flex;gap:10px;align-items:flex-start;background:var(--tosca-pale);border:1px solid #c8eee5;border-radius:14px;padding:12px 14px;font-size:12.5px;color:var(--tosca-deep);margin-bottom:16px;line-height:1.5;}
   .notice.warn{background:#fff6e5;border-color:#f6dca4;color:#8a5a12;}
 
@@ -289,6 +289,7 @@
   .lap-names{font-size:11.5px;color:var(--muted);line-height:1.5;margin-top:3px;font-weight:500;}
   .lap-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;} table.lap td,table.lap th{padding-left:6px;padding-right:6px;} table.lap td.r{white-space:nowrap;}
   @media(max-width:560px){ table.lap .hide-sm{display:none;} table.lap{font-size:11.5px;} table.lap th{font-size:9.5px;letter-spacing:.2px;padding:8px 3px;} table.lap td{padding:9px 3px;} .lap-names{font-size:10.5px;} }
+.dfoto{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}.dfoto .p{position:relative;aspect-ratio:1/1;border-radius:14px;overflow:hidden;background:#e6f4f1;cursor:pointer;}.dfoto img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s;}.dfoto .p:hover img{transform:scale(1.05);}.dfoto .p span{position:absolute;left:0;right:0;bottom:0;padding:16px 8px 6px;font-size:11px;font-weight:700;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.55));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}@media(min-width:760px){.dfoto{grid-template-columns:repeat(6,1fr);}}
 </style>
 </head>
 <body>
@@ -346,17 +347,19 @@
   <div class="view active" id="view-dashboard">
     <div class="hero" style="cursor:pointer;" onclick="openDash('saldo')" title="Ketuk untuk rincian">
       <div class="hero-top"><span>Saldo Kas Organisasi</span><span class="live" id="heroUpdated">Transparan</span></div>
-      <div class="hero-amt mono" id="heroSaldo">Rp 0</div>
+      <div class="hero-amt mono" id="heroSaldo" style="margin-bottom:2px;">Rp 0</div><div id="heroAwal" style="font-size:11.5px;opacity:.88;font-weight:600;margin-bottom:12px;min-height:14px;"></div>
       <div class="hero-row">
         <div><small>Pemasukan bulan ini</small><b id="heroIn">Rp 0</b></div>
         <div><small>Pengeluaran bulan ini</small><b id="heroOut">Rp 0</b></div>
-        <div><small>Total pemasukan • pengeluaran</small><b id="heroAll">-</b></div>
+        <div><small>Total pemasukan</small><b id="heroAll">-</b></div>
+        <div><small>Total pengeluaran</small><b id="heroAllOut">-</b></div>
       </div>
     </div>
     <div class="notice admin-only" id="importBanner" style="display:none;">📥 <span>Database masih kosong. Masukkan data anggota &amp; iuran dari Excel Laporan Kas sekarang?</span><button class="btn small" onclick="openImport()">Impor data</button></div>
     <div class="notice warn" id="noExpenseNotice" style="display:none;">💡 <span>Belum ada pengeluaran yang dicatat, jadi saldo di atas masih sama dengan total iuran masuk. Catat pengeluaran (konsumsi, kopdar, dll.) lewat <b>Kas → + Pengeluaran</b>, dan tambahkan <b>Saldo Awal</b> kalau ada kas dari sebelum 2025, supaya saldo sesuai kondisi sebenarnya.</span></div>
     <div class="notice" id="publicNotice">🔍 <span>Kas AXFC dikelola terbuka: setiap pemasukan, pengeluaran, dan perubahan data tercatat di <b>Aktivitas</b> dan bisa dilihat semua anggota.</span></div>
     <div class="stats" id="dashStats"></div>
+    <div class="card" id="dashFotoCard" style="display:none;"><div class="card-title">Foto Kegiatan <button class="link-btn" onclick="goView('galeri')">Lihat semua →</button></div><div class="dfoto" id="dashFoto"></div></div>
     <div class="g2">
       <div class="card"><div class="card-title">Iuran per Bulan <span class="chips" id="dashYearChips"></span></div><div id="chartIuran"></div><div class="chart-leg"><span><i style="background:#0fa392"></i>Terkumpul</span><span><i style="background:#8fe3d3"></i>Di muka</span><span><i style="background:#e3f2ee;border:1px solid #cfe6df"></i>Target</span></div></div>
       <div class="card"><div class="card-title">Status Kepatuhan Anggota</div><div id="chartStatus"></div></div>
@@ -365,10 +368,7 @@
       <div class="card"><div class="card-title">Perlu Ditagih <small id="tagihCount"></small></div><div id="tagihList"></div><div class="row admin-only" style="margin-top:12px;"><button class="btn small" onclick="openRekap()">📲 Rekap untuk WhatsApp</button></div></div>
       <div class="card"><div class="card-title">Perbandingan Tahun</div><div id="bandingTahun"></div></div>
     </div>
-    <div class="g2">
-      <div class="card"><div class="card-title">Kegiatan Mendatang</div><div id="dashKeg"></div></div>
-      <div class="card"><div class="card-title">Transaksi Terakhir <button class="link-btn" onclick="goView('kas')">Lihat semua →</button></div><div id="dashTx"></div></div>
-    </div>
+    <div class="card"><div class="card-title">Kegiatan Mendatang</div><div id="dashKeg"></div></div>
     <div class="card"><div class="card-title">Pengeluaran per Kategori <small id="donutYear"></small></div><div id="chartDonut"></div></div>
   </div>
 
@@ -576,7 +576,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.16";
+const APP_VER = "v2.17";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -752,7 +752,8 @@ const txArr = () => Object.entries(state.transaksi).map(([id,t])=>({id,...t})).s
 const kegArr = () => Object.entries(state.kegiatan).map(([id,k])=>({id,...k}));
 const kategoriOf = t => t.kategori || (t.autoIuran ? 'Iuran Bulanan' : (t.jenis==='masuk' ? 'Pemasukan Lain' : 'Pengeluaran Lain'));
 const txMember = t => t.memberId || t.iuranMember || '';
-function totals(list){ const masuk=sum(list.filter(t=>t.jenis==='masuk').map(t=>t.jumlah)); const keluar=sum(list.filter(t=>t.jenis!=='masuk').map(t=>t.jumlah)); return {masuk,keluar,saldo:masuk-keluar}; }
+const isAwal = t => t.jenis==='masuk' && t.kategori==='Saldo Awal';
+function totals(list){ const awal=sum(list.filter(isAwal).map(t=>t.jumlah)); const masuk=sum(list.filter(t=>t.jenis==='masuk'&&!isAwal(t)).map(t=>t.jumlah)); const keluar=sum(list.filter(t=>t.jenis!=='masuk').map(t=>t.jumlah)); return {awal,masuk,keluar,saldo:awal+masuk-keluar}; }
 /*@@IURAN_HELPERS*/
 const iuranRec = (k,mid) => state.iuran[k]?.[mid] || null;
 const iuranTarget = (k,mid) => Number(iuranRec(k,mid)?.target) || iuranNominal();
@@ -910,7 +911,7 @@ const logArr = () => Object.values(state.log).sort((a,b)=>(b.waktu||'').localeCo
 function renderDashboard(){
   const all=txArr(), tt=totals(all), bm=thisMonth(), y=new Date().getFullYear(), tb=totals(all.filter(t=>(t.tanggal||'').slice(0,7)===bm));
   $('heroSaldo').textContent=rupiah(tt.saldo); $('heroIn').textContent=rupiah(tb.masuk); $('heroOut').textContent=rupiah(tb.keluar);
-  $('heroAll').textContent=`${compact(tt.masuk)} • ${compact(tt.keluar)}`;
+  $('heroAll').textContent=rupiah(tt.masuk); $('heroAllOut').textContent=rupiah(tt.keluar); $('heroAwal').textContent=tt.awal?`Termasuk saldo awal ${rupiah(tt.awal)}`:'';
   $('heroUpdated').textContent = ui.loadedAt ? 'Diperbarui '+ui.loadedAt.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}) : 'Transparan';
   $('verTxt').textContent = APP_VER;
   $('noExpenseNotice').style.display = (all.length && !all.some(t=>t.jenis!=='masuk')) ? 'flex' : 'none';
@@ -940,8 +941,9 @@ function renderDashboard(){
 
   const upcoming=kegArr().filter(k=>k.status!=='batal' && (k.tanggal||'')>=todayStr()).sort((a,b)=>a.tanggal.localeCompare(b.tanggal));
   $('dashKeg').innerHTML = upcoming.length ? upcoming.slice(0,3).map(k=>`<div class="tx" style="cursor:pointer;" onclick="openKegDetail('${k.id}')"><div class="kdate" style="width:46px;padding:6px 0;"><b style="font-size:17px;">${parseD(k.tanggal).getDate()}</b><small>${BLN_PENDEK[parseD(k.tanggal).getMonth()]}</small></div><div class="tx-main"><div class="tx-title">${esc(k.nama)}</div><div class="tx-meta">${esc(k.lokasi||'Lokasi belum diisi')}${k.jam?' • '+esc(k.jam):''}</div></div></div>`).join('') : '<div class="empty" style="padding:18px;">Belum ada kegiatan terjadwal</div>';
-  const rec=kasRows(all.filter(t=>(t.tanggal||'')<=todayStr())).slice(0,5);
-  $('dashTx').innerHTML = rec.length ? rec.map(r=>r.group?grpHTML(r,false):txItem(r.t,false)).join('') : '<div class="empty" style="padding:18px;">Belum ada transaksi</div>';
+  const fotos=Object.entries(state.foto).map(([id,x])=>({id,...x})).filter(x=>x.url).sort((a,b)=>(b.tanggal||'').localeCompare(a.tanggal||'')).slice(0,6);
+  $('dashFotoCard').style.display=fotos.length?'':'none';
+  $('dashFoto').innerHTML=fotos.map(x=>`<div class="p"><img src="${esc(x.url)}" data-url="${esc(x.url)}" data-cap="${esc(x.caption||'')}" data-id="${x.id}" onclick="openPhoto(this)" loading="lazy" alt=""><span>${esc(x.caption||fmtDate(x.tanggal))}</span></div>`).join('');
   $('donutYear').textContent=y;
   const byKat={}; all.filter(t=>t.jenis!=='masuk'&&(t.tanggal||'').startsWith(String(y))).forEach(t=>{ const k=kategoriOf(t); byKat[k]=(byKat[k]||0)+Number(t.jumlah||0); });
   $('chartDonut').innerHTML=donut(Object.entries(byKat).sort((a,b)=>b[1]-a[1]).map(([label,value],i)=>({label,value,color:PALETTE[i%PALETTE.length]})),{empty:'Belum ada pengeluaran tahun ini.<br>Catat lewat Kas → + Pengeluaran.',aria:'Pengeluaran per kategori'});
@@ -985,10 +987,10 @@ function openDash(kind){
     acts=closeBtn+(isAdmin()&&tg.length?goBtn('📲 Rekap WhatsApp','openRekap()'):'');
   } else if(kind==='saldo'){
     const tt=totals(all), tb=totals(all.filter(t=>(t.tanggal||'').slice(0,7)===bm));
-    const cat=jenis=>{ const o={}; all.filter(t=>jenis==='masuk'?t.jenis==='masuk':t.jenis!=='masuk').forEach(t=>{ const k=kategoriOf(t); o[k]=(o[k]||0)+Number(t.jumlah||0); }); return Object.entries(o).sort((a,b)=>b[1]-a[1]); };
+    const cat=jenis=>{ const o={}; all.filter(t=>jenis==='masuk'?(t.jenis==='masuk'&&!isAwal(t)):t.jenis!=='masuk').forEach(t=>{ const k=kategoriOf(t); o[k]=(o[k]||0)+Number(t.jumlah||0); }); return Object.entries(o).sort((a,b)=>b[1]-a[1]); };
     const tbl=(rows,tot)=>rows.length?`<table class="rt"><tbody>${rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${rupiah(v)}</td><td class="r">${tot?Math.round(v/tot*100):0}%</td></tr>`).join('')}</tbody></table>`:'<div class="empty" style="padding:12px;">Belum ada</div>';
     title='Saldo Kas';
-    body=`<div class="dsum"><div><small>Saldo</small><b>${rupiah(tt.saldo)}</b></div><div><small>Total masuk</small><b>${rupiah(tt.masuk)}</b></div><div><small>Total keluar</small><b>${rupiah(tt.keluar)}</b></div></div><div class="dsum"><div><small>Masuk bulan ini</small><b>${rupiah(tb.masuk)}</b></div><div><small>Keluar bulan ini</small><b>${rupiah(tb.keluar)}</b></div></div>`+
+    body=`<div class="dsum"><div><small>Saldo</small><b>${rupiah(tt.saldo)}</b></div><div><small>Saldo awal</small><b>${rupiah(tt.awal)}</b></div><div><small>Total masuk</small><b>${rupiah(tt.masuk)}</b></div><div><small>Total keluar</small><b>${rupiah(tt.keluar)}</b></div></div><div class="dsum"><div><small>Masuk bulan ini</small><b>${rupiah(tb.masuk)}</b></div><div><small>Keluar bulan ini</small><b>${rupiah(tb.keluar)}</b></div></div>`+
       `<div class="dsec">Pemasukan per kategori</div>${tbl(cat('masuk'),tt.masuk)}<div class="dsec">Pengeluaran per kategori</div>${tbl(cat('keluar'),tt.keluar)}`;
     acts=closeBtn+goBtn('Buka Kas',"goView('kas')");
   }
@@ -1299,7 +1301,7 @@ function lapRange(){
   return {mode,prefix:'',from:'',label:'Semua waktu'};
 }
 function lapData(){
-  const r=lapRange(), all=txArr(), list=all.filter(t=>!r.prefix||(t.tanggal||'').startsWith(r.prefix)), awal=r.from?totals(all.filter(t=>(t.tanggal||'')<r.from)).saldo:0, t=totals(list);
+  const r=lapRange(), all=txArr(), inRange=all.filter(t=>!r.prefix||(t.tanggal||'').startsWith(r.prefix)), list=inRange.filter(t=>!isAwal(t)), awal=(r.from?totals(all.filter(t=>(t.tanggal||'')<r.from)).saldo:0)+totals(inRange).awal, t=totals(list);
   const group=jenis=>{ const g={}; list.filter(x=>jenis==='masuk'?x.jenis==='masuk':x.jenis!=='masuk').forEach(x=>{ const k=kategoriOf(x); g[k]=(g[k]||0)+Number(x.jumlah||0); }); return Object.entries(g).sort((a,b)=>b[1]-a[1]); };
   return {r,list,awal,t,masuk:group('masuk'),keluar:group('keluar')};
 }
