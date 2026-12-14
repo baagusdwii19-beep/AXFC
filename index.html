@@ -394,7 +394,7 @@
     <div class="stats" id="iuranStats"></div>
     <div class="filters">
       <input class="grow" id="iuranQ" placeholder="🔍 Cari nama / No. Reg" oninput="renderIuran()">
-      <select id="iuranSort" onchange="renderIuran()"><option value="urut">Urutan daftar</option><option value="nama">Nama A–Z</option><option value="tunggak">Tunggakan terbesar</option></select>
+      <select id="iuranSort" onchange="renderIuran()"><option value="urut">Urutan No. Reg</option><option value="nama">Nama A–Z</option><option value="tunggak">Tunggakan terbesar</option></select>
       <select id="iuranFilter" onchange="renderIuran()"><option value="">Semua anggota</option><option value="tunggak">Yang menunggak</option><option value="lancar">Yang lancar</option></select>
     </div>
     <div class="scroll-x"><table class="mx" id="iuranTable"></table></div>
@@ -591,7 +591,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.31";
+const APP_VER = "v2.32";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -804,7 +804,8 @@ const joinMonth = m => (m.tglGabung||'').slice(0,7);
 const firstTracked = () => Object.keys(state.iuran).sort()[0] || thisMonth();
 const firstPaidMonth = id => { let f=''; Object.keys(state.iuran||{}).sort().some(k=>{ if(iuranBayar(k,id)>0){ f=k; return true; } return false; }); return f; };
 const startMonth = m => { const b=joinMonth(m) || (m.id&&firstPaidMonth(m.id)) || firstTracked(), a=state.settings.awalCatat; return a&&a>b?a:b; };
-const byUrut = (a,b) => ((a.urut ?? 1e6)-(b.urut ?? 1e6)) || (a.createdAt||'').localeCompare(b.createdAt||'') || byNama(a,b);
+const noReg = m => { const n=parseInt(String(m.noAnggota||'').replace(/\D/g,''),10); return isNaN(n)?1e9:n; };
+const byUrut = (a,b) => (noReg(a)-noReg(b)) || ((a.urut ?? 1e6)-(b.urut ?? 1e6)) || (a.createdAt||'').localeCompare(b.createdAt||'') || byNama(a,b);
 const tahunList = () => { const ys=new Set([new Date().getFullYear(), new Date().getFullYear()+1]); Object.keys(state.iuran).forEach(k=>ys.add(+k.slice(0,4))); return [...ys].sort((a,b)=>b-a); };
 function monthKeys(from,to){ const out=[]; let [y,m]=from.split('-').map(Number); const [ey,em]=to.split('-').map(Number); while(y<ey||(y===ey&&m<=em)){ out.push(`${y}-${pad2(m)}`); m++; if(m>12){ m=1; y++; } } return out; }
 function expectedMonths(m,y){ const cur=thisMonth(), s=startMonth(m), out=[]; for(let i=1;i<=12;i++){ const k=`${y}-${pad2(i)}`; if(k>cur) break; if(k<s) continue; out.push(k); } return out; }
