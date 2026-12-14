@@ -91,7 +91,7 @@
   .live:before{content:"";width:7px;height:7px;border-radius:50%;background:#b6ffe9;box-shadow:0 0 0 3px rgba(182,255,233,.3);}
   .hero-amt{font-size:clamp(30px,7vw,44px);font-weight:800;margin:8px 0 14px;letter-spacing:-.5px;}
   .hero-row{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;}
-  .hero-row div{background:rgba(255,255,255,.14);border-radius:14px;padding:10px 12px;}
+  .hero-row div.tap{cursor:pointer;}.hero-row div{background:rgba(255,255,255,.14);border-radius:14px;padding:10px 12px;}
   .hero-row small{display:block;font-size:10.5px;opacity:.85;font-weight:600;letter-spacing:.3px;}
   .hero-row b{display:block;font-size:14px;margin-top:2px;}
   
@@ -349,10 +349,10 @@
       <div class="hero-top"><span>Saldo Kas Organisasi</span><span class="live" id="heroUpdated">Transparan</span></div>
       <div class="hero-amt mono" id="heroSaldo" style="margin-bottom:2px;">Rp 0</div><div id="heroAwal" style="font-size:11.5px;opacity:.88;font-weight:600;margin-bottom:12px;min-height:14px;"></div>
       <div class="hero-row">
-        <div><small>Pemasukan bulan ini</small><b id="heroIn">Rp 0</b></div>
-        <div><small>Pengeluaran bulan ini</small><b id="heroOut">Rp 0</b></div>
-        <div><small>Total pemasukan</small><b id="heroAll">-</b></div>
-        <div><small>Total pengeluaran</small><b id="heroAllOut">-</b></div>
+        <div class="tap" onclick="event.stopPropagation();openDash('in-bulan')"><small>Pemasukan bulan ini</small><b id="heroIn">Rp 0</b></div>
+        <div class="tap" onclick="event.stopPropagation();openDash('out-bulan')"><small>Pengeluaran bulan ini</small><b id="heroOut">Rp 0</b></div>
+        <div class="tap" onclick="event.stopPropagation();openDash('in-all')"><small>Total pemasukan</small><b id="heroAll">-</b></div>
+        <div class="tap" onclick="event.stopPropagation();openDash('out-all')"><small>Total pengeluaran</small><b id="heroAllOut">-</b></div>
       </div>
     </div>
     <div class="notice admin-only" id="importBanner" style="display:none;">📥 <span>Database masih kosong. Masukkan data anggota &amp; iuran dari Excel Laporan Kas sekarang?</span><button class="btn small" onclick="openImport()">Impor data</button></div>
@@ -406,7 +406,7 @@
     <div class="stats" id="kasStats"></div>
     <div class="filters">
       <input type="month" id="kasBulan" onchange="renderKas()" title="Filter bulan">
-      <select id="kasJenis" onchange="renderKas()"><option value="">Semua jenis</option><option value="masuk">Pemasukan</option><option value="keluar">Pengeluaran</option></select>
+      <select id="kasJenis" onchange="updKasKategori();renderKas()"><option value="">Semua jenis</option><option value="masuk">Pemasukan</option><option value="keluar">Pengeluaran</option></select>
       <select id="kasKategori" onchange="renderKas()"></select>
       <input class="grow" id="kasQ" placeholder="🔍 Cari keterangan" oninput="renderKas()">
     </div>
@@ -575,7 +575,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.22";
+const APP_VER = "v2.23";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -844,7 +844,7 @@ function fillSelects(){
   const kegOpts = '<option value="">— Tidak terkait —</option>' + kegArr().sort((a,b)=>(b.tanggal||'').localeCompare(a.tanggal||'')).map(k=>`<option value="${k.id}">${esc(k.nama)} (${fmtDate(k.tanggal)})</option>`).join('');
   $('txKeg').innerHTML=kegOpts; $('fKeg').innerHTML=kegOpts;
   const gk=$('galKeg'), cur=gk.value; gk.innerHTML='<option value="">Semua kegiatan</option>'+kegArr().map(k=>`<option value="${k.id}">${esc(k.nama)}</option>`).join(''); gk.value=cur;
-  const kk=$('kasKategori'), kc=kk.value; kk.innerHTML='<option value="">Semua kategori</option>'+[...new Set([...KAT_MASUK,...KAT_KELUAR,'Pemasukan Lain','Pengeluaran Lain'])].map(k=>`<option>${esc(k)}</option>`).join(''); kk.value=kc;
+  updKasKategori();
   const lt=$('lapTahun'), lc=lt.value; const ys=new Set([new Date().getFullYear()]); txArr().forEach(t=>t.tanggal&&ys.add(+t.tanggal.slice(0,4)));
   lt.innerHTML=[...ys].sort((a,b)=>b-a).map(y=>`<option>${y}</option>`).join(''); if(lc) lt.value=lc;
   $('mJabatan').innerHTML=JABATAN.map(j=>`<option>${j}</option>`).join('');
@@ -965,7 +965,16 @@ function openDash(kind){
   const closeBtn='<button class="btn ghost" onclick="closeModal(\'dashBg\')">Tutup</button>';
   const goBtn=(label,js)=>`<button class="btn" onclick="closeModal('dashBg');${js}">${label}</button>`;
   let title='', body='', acts=closeBtn;
-  if(kind==='anggota'){
+  if(/^(in|out)-(bulan|all)$/.test(kind)){
+    const [dir,scope]=kind.split('-'), masuk=dir==='in';
+    let list=all.filter(t=>masuk?(t.jenis==='masuk'&&!isAwal(t)):t.jenis!=='masuk');
+    if(scope==='bulan') list=list.filter(t=>(t.tanggal||'').slice(0,7)===bm);
+    const tot=sum(list.map(t=>t.jumlah)), g={}; list.forEach(t=>{ const k=kategoriOf(t); g[k]=(g[k]||0)+Number(t.jumlah||0); });
+    const rows=Object.entries(g).sort((a,b)=>b[1]-a[1]);
+    title=`${masuk?'Pemasukan':'Pengeluaran'} ${scope==='bulan'?labelBulanPanjang(bm):'(semua waktu)'}`;
+    body=list.length?`<div class="dsum"><div><small>Total ${masuk?'pemasukan':'pengeluaran'}</small><b>${rupiah(tot)}</b></div><div><small>Jumlah transaksi</small><b>${list.length}</b></div></div><div class="dsec">Per kategori</div><table class="rt"><tbody>${rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${rupiah(v)}</td><td class="r">${tot?Math.round(v/tot*100):0}%</td></tr>`).join('')}</tbody></table><div class="dsec">Rincian</div>`+kasRows(list.slice().sort((a,b)=>(b.tanggal||'').localeCompare(a.tanggal||''))).map(r=>r.group?grpHTML(r,false):txItem(r.t,false)).join(''):`<div class="empty" style="padding:18px;">Belum ada ${masuk?'pemasukan':'pengeluaran'}</div>`;
+    acts=closeBtn+goBtn('Buka Kas',`goView('kas')`);
+  } else if(kind==='anggota'){
     title=`Anggota Aktif (${aktif.length})`;
     body=Object.entries(STATUS_META).map(([k,v])=>{ const ms=aktif.filter(m=>memberStatus(m)===k); if(!ms.length) return '';
       return `<div class="dsec"><span style="color:${v.color}">●</span> ${v.label} <b>(${ms.length})</b></div>`+ms.map(m=>{ const a=arrears(m); return dashMemberRow(m,esc(m.noAnggota||'-')+(a.n>0?` • ${a.n} bln menunggak`:''),a.n>0?rupiah(a.rp):'','out'); }).join(''); }).join('');
@@ -1126,6 +1135,11 @@ async function unmarkIuran(mid,k){
   logAktivitas('hapus',`Iuran ${labelBulan(k)} dari ${m.nama} dibatalkan`);
 }
 /* ======================= KAS ======================= */
+function updKasKategori(){
+  const kk=$('kasKategori'), kc=kk.value, j=$('kasJenis').value;
+  const cats=[...new Set(txArr().filter(t=>!j||(j==='masuk'?t.jenis==='masuk':t.jenis!=='masuk')).map(kategoriOf))].sort();
+  kk.innerHTML='<option value="">Semua kategori</option>'+cats.map(k=>`<option>${esc(k)}</option>`).join(''); kk.value=cats.includes(kc)?kc:'';
+}
 function filteredTx(){
   const b=$('kasBulan').value, j=$('kasJenis').value, k=$('kasKategori').value, q=($('kasQ').value||'').toLowerCase();
   return txArr().filter(t=>(!b||(t.tanggal||'').startsWith(b)) && (!j||(j==='masuk'?t.jenis==='masuk':t.jenis!=='masuk')) && (!k||kategoriOf(t)===k) && (!q||(t.keterangan||'').toLowerCase().includes(q)));
