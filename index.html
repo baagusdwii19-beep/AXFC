@@ -576,7 +576,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.15";
+const APP_VER = "v2.16";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -644,7 +644,42 @@ async function loadAll(){
     ui.loadedAt=new Date();
   }catch(e){ toast('Gagal memuat data. Cek koneksi / konfigurasi Firebase.'); }
   topLoad(false);
-  restoreSession(); applyMode(); renderAll();
+  restoreSession(); applyMode(); renderAll(); migrasiArusKas();
+}
+
+
+/* ---------------- migrasi satu kali: arus kas Chapter (Ags–Nov 2026) ---------------- */
+const ARUS_AWAL = { tgl:'2026-08-24', akhirTgl:'2026-11-29', saldoAkhir:14701500 };
+const ARUS_TX = [
+  ['ak01','keluar','Transport','2026-08-25','Akomodasi survey villa Aniv 9',335000],
+  ['ak02','keluar','Sewa Tempat','2026-08-28','DP villa Aniv 9',300000],
+  ['ak03','masuk','Lainnya','2026-08-30','Bayar HT @ om Khoier (LUNAS)',100000],
+  ['ak04','masuk','Donasi','2026-10-10','Akomodasi survey dikembalikan ke kas chapter (diambil dari donasi & support member untuk Aniv)',335000],
+  ['ak05','keluar','Sewa Tempat','2026-10-10','Dana tambahan untuk extra bed',330000],
+  ['ak06','keluar','Sosial','2026-11-09','Donasi chapter untuk Jamnas',200000],
+  ['ak07','keluar','Transport','2026-11-09','Pinjam kas untuk tiket kereta api pemberangkatan Jamnas',4080000],
+  ['ak08','masuk','Lainnya','2026-11-20','Sisa dana Aniv 9',167500],
+  ['ak09','keluar','Merchandise','2026-11-20','Ongkir kaos Jamnas',90000],
+  ['ak10','masuk','Donasi','2026-11-27','Donasi member terkumpul untuk akomodasi Jamnas',1205000],
+  ['ak11','keluar','Perlengkapan','2026-11-29','Biaya pembuatan plakat untuk Jamnas',80000],
+  ['ak12','masuk','Lainnya','2026-11-29','Iuran member yang berangkat Jamnas',1375000]
+];
+let _migRun=false;
+async function migrasiArusKas(){
+  if(_migRun || !cfgReady() || !isAdmin() || state.settings.migArusKas2026) return; _migRun=true;
+  try{
+    const now=nowIso(), ada=id=>!!state.transaksi[id], add={};
+    const net=ARUS_TX.reduce((a,x)=>a+(x[1]==='masuk'?x[5]:-x[5]),0);
+    const iuranS=sum(Object.values(state.transaksi).filter(t=>t.jenis==='masuk' && (t.autoIuran||t.iuranBulan) && (t.tanggal||'')<=ARUS_AWAL.akhirTgl).map(t=>Number(t.jumlah)||0));
+    const nilaiAwal=ARUS_AWAL.saldoAkhir-net-iuranS;
+    if(!ada('ak00')) add.ak00={jenis:'masuk',kategori:'Saldo Awal',keterangan:'Saldo awal kas chapter (di luar iuran yang sudah tercatat per anggota)',jumlah:nilaiAwal,tanggal:ARUS_AWAL.tgl,oleh:'Migrasi Arus Kas',createdAt:now};
+    ARUS_TX.forEach(([id,jenis,kategori,tanggal,keterangan,jumlah])=>{ if(!ada(id)) add[id]={jenis,kategori,keterangan,jumlah,tanggal,oleh:'Migrasi Arus Kas',createdAt:now}; });
+    if(Object.keys(add).length) await fbPatch('transaksi',add);
+    await fbSet('settings/migArusKas2026',now);
+    Object.assign(state.transaksi,add); state.settings.migArusKas2026=now;
+    logAktivitas('Migrasi arus kas',`${Object.keys(add).length} transaksi (saldo awal ${rupiah(nilaiAwal)}; saldo per 29 Nov 2026 = ${rupiah(ARUS_AWAL.saldoAkhir)})`);
+    renderAll(); toast('Arus kas Ags–Nov 2026 sudah dimasukkan ✅');
+  }catch(e){ console.error(e); _migRun=false; toast('Migrasi arus kas gagal, coba buka ulang'); }
 }
 
 /* ---------------- audit log ---------------- */
@@ -684,7 +719,7 @@ async function doLogin(){
     if(pin!==$('lgPin2').value.trim()){ toast('PIN tidak sama'); return; }
     state.settings.pinHash=h; await guard(()=>fbSet('settings/pinHash',h));
   } else if(h!==state.settings.pinHash){ toast('PIN salah'); return; }
-  session={admin:true,nama}; saveSession(); closeModal('loginBg'); applyMode(); renderAll(); toast(`Halo, ${nama} 👋`);
+  session={admin:true,nama}; saveSession(); closeModal('loginBg'); applyMode(); renderAll(); toast(`Halo, ${nama} 👋`); migrasiArusKas();
 }
 function logout(){ session={admin:false,nama:''}; try{ localStorage.removeItem('axfc_sess'); }catch(e){} try{ sessionStorage.removeItem('axfc_splash'); }catch(e){} applyMode(); renderAll(); showSplash(); }
 function applyMode(){
