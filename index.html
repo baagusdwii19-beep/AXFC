@@ -575,7 +575,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.21";
+const APP_VER = "v2.22";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -1081,15 +1081,15 @@ function renderIuran(){
     <div class="stat out"><label>Tunggakan ${y}</label><div class="v">${rupiah(tgRp)}</div><div class="s">${tgY.length} anggota</div></div>`;
   let rows=memberArr().filter(m=>m.status!=='nonaktif' || ks.some(k=>iuranBayar(k,m.id)>0))
     .filter(m=>!q||[m.nama,m.noAnggota].some(v=>(v||'').toLowerCase().includes(q)))
-    .map(m=>({m,a:arrearsYear(m,y),total:sum(ks.map(k=>iuranBayar(k,m.id)))}));
-  if(flt==='tunggak') rows=rows.filter(r=>r.a.n>0); else if(flt==='lancar') rows=rows.filter(r=>r.a.n===0);
+    .map(m=>({m,a:arrearsYear(m,y),total:sum(ks.map(k=>iuranBayar(k,m.id)))})).map(r=>({...r,isi:r.a.n>0||r.total>0||expectedMonths(r.m,y).length>0}));
+  if(flt==='tunggak') rows=rows.filter(r=>r.a.n>0); else if(flt==='lancar') rows=rows.filter(r=>r.a.n===0&&r.isi);
   rows.sort(srt==='nama'?(a,b)=>byNama(a.m,b.m):srt==='tunggak'?(a,b)=>b.a.rp-a.a.rp||byNama(a.m,b.m):(a,b)=>byUrut(a.m,b.m));
   let h=`<thead><tr><th class="stk">Anggota</th>${BLN_PENDEK.map(b=>`<th>${b}</th>`).join('')}<th>Total</th><th>Tunggakan</th></tr></thead><tbody>`;
-  rows.forEach(({m,a,total})=>{
+  rows.forEach(({m,a,total,isi})=>{
     h+=`<tr><td class="stk" onclick="openMemberDetail('${m.id}')" style="cursor:pointer;">${esc(m.nama)}<small>${esc(m.noAnggota||'')}</small></td>`;
     ks.forEach(k=>{ const s=cellState(m,k), sym={ok:'✓',part:'½',late:'!',due:'•',future:'',na:'–'}[s], b=iuranBayar(k,m.id);
       h+=`<td><button class="cell ${s}" onclick="cellClick('${m.id}','${k}')" title="${esc(m.nama)} • ${labelBulan(k)}${b?' • '+rupiah(b):''}">${sym}</button></td>`; });
-    h+=`<td class="tot">${total?compact(total):''}</td><td><span class="tag ${a.n===0?'ok':a.n>=3?'bad':'warn'}">${a.n===0?'Lancar':a.n+' bln'}</span></td></tr>`; });
+    h+=`<td class="tot">${total?compact(total):''}</td><td>${isi?`<span class="tag ${a.n===0?'ok':a.n>=3?'bad':'warn'}">${a.n===0?'Lancar':a.n+' bln'}</span>`:''}</td></tr>`; });
   h+='</tbody>';
   if(rows.length){ const cnt=ks.map(k=>rows.filter(r=>iuranBayar(k,r.m.id)>0).length), rp=ks.map(k=>sum(rows.map(r=>iuranBayar(k,r.m.id))));
     h+=`<tfoot><tr><td class="stk">Anggota bayar</td>${cnt.map(n=>`<td>${n||''}</td>`).join('')}<td></td><td></td></tr><tr><td class="stk">Terkumpul</td>${rp.map(v=>`<td>${v?compact(v):''}</td>`).join('')}<td class="tot">${compact(sum(rp))}</td><td></td></tr></tfoot>`; }
