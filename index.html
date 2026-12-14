@@ -575,7 +575,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.20";
+const APP_VER = "v2.21";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -776,6 +776,7 @@ function monthKeys(from,to){ const out=[]; let [y,m]=from.split('-').map(Number)
 function expectedMonths(m,y){ const cur=thisMonth(), s=startMonth(m), out=[]; for(let i=1;i<=12;i++){ const k=`${y}-${pad2(i)}`; if(k>cur) break; if(k<s) continue; out.push(k); } return out; }
 function allDueMonths(m){ const s=startMonth(m), cur=thisMonth(); return s>cur ? [] : monthKeys(s,cur); }
 function arrears(m){ const miss=[]; let rp=0; allDueMonths(m).forEach(k=>{ const short=iuranTarget(k,m.id)-iuranBayar(k,m.id); if(short>0){ miss.push(k); rp+=short; } }); return {n:miss.length,rp,months:miss}; }
+function arrearsYear(m,y){ let n=0,rp=0; expectedMonths(m,y).forEach(k=>{ const sh=iuranTarget(k,m.id)-iuranBayar(k,m.id); if(sh>0){ n++; rp+=sh; } }); return {n,rp}; }
 function cellState(m,k){ const cur=thisMonth(); if(k<startMonth(m)) return 'na'; if(iuranLunas(k,m.id)) return 'ok'; if(iuranSebagian(k,m.id)) return 'part'; if(k<cur) return 'late'; if(k===cur) return 'due'; return 'future'; }
 const STATUS_META = { setahun:{label:'Lunas setahun',color:'#0b8a7c'}, lancar:{label:'Lancar',color:'#5fd6c4'}, tg12:{label:'Menunggak 1–2 bln',color:'#f5b942'}, tg3:{label:'Menunggak 3+ bln',color:'#ff8a65'}, never:{label:'Belum pernah bayar',color:'#e15c53'} };
 function memberStatus(m){
@@ -1074,13 +1075,13 @@ function showTunggak(){ $('iuranFilter').value='tunggak'; ui.iuranYear=new Date(
 function renderIuran(){
   const y=ui.iuranYear, ks=monthKeys(`${y}-01`,`${y}-12`); $('iuranYearLabel').textContent=y;
   const q=($('iuranQ').value||'').toLowerCase(), srt=$('iuranSort').value||'urut', flt=$('iuranFilter').value||'';
-  const ys=yearStats(y), tg=tagihanList(), tgRp=sum(tg.map(x=>x.a.rp));
+  const ys=yearStats(y), tgY=memberArr().filter(m=>m.status!=='nonaktif').map(m=>({m,a:arrearsYear(m,y)})).filter(x=>x.a.n>0), tgRp=sum(tgY.map(x=>x.a.rp));
   $('iuranStats').innerHTML=`<div class="stat in"><label>Terkumpul ${y}</label><div class="v">${rupiah(ys.collected)}</div><div class="s">Iuran ${rupiah(iuranNominal())}/bulan</div></div>
     <div class="stat"><label>Kepatuhan ${y}</label><div class="v">${ys.pct}%</div><div class="s"><div class="bar" style="margin-top:6px;"><i style="width:${ys.pct}%"></i></div>${ys.paid} dari ${ys.due} bulan-anggota</div></div>
-    <div class="stat out"><label>Tunggakan s/d kini</label><div class="v">${rupiah(tgRp)}</div><div class="s">${tg.length} anggota</div></div>`;
+    <div class="stat out"><label>Tunggakan ${y}</label><div class="v">${rupiah(tgRp)}</div><div class="s">${tgY.length} anggota</div></div>`;
   let rows=memberArr().filter(m=>m.status!=='nonaktif' || ks.some(k=>iuranBayar(k,m.id)>0))
     .filter(m=>!q||[m.nama,m.noAnggota].some(v=>(v||'').toLowerCase().includes(q)))
-    .map(m=>({m,a:arrears(m),total:sum(ks.map(k=>iuranBayar(k,m.id)))}));
+    .map(m=>({m,a:arrearsYear(m,y),total:sum(ks.map(k=>iuranBayar(k,m.id)))}));
   if(flt==='tunggak') rows=rows.filter(r=>r.a.n>0); else if(flt==='lancar') rows=rows.filter(r=>r.a.n===0);
   rows.sort(srt==='nama'?(a,b)=>byNama(a.m,b.m):srt==='tunggak'?(a,b)=>b.a.rp-a.a.rp||byNama(a.m,b.m):(a,b)=>byUrut(a.m,b.m));
   let h=`<thead><tr><th class="stk">Anggota</th>${BLN_PENDEK.map(b=>`<th>${b}</th>`).join('')}<th>Total</th><th>Tunggakan</th></tr></thead><tbody>`;
