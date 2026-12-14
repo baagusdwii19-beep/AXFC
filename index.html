@@ -480,7 +480,7 @@
 
 <div class="modal-bg" id="resetBg"><div class="modal">
   <h3>🧹 Reset Semua Data Keuangan</h3>
-  <p class="hint" style="color:var(--stop,#c0392b);font-weight:700;">Yang akan DIHAPUS PERMANEN: semua transaksi kas (termasuk Saldo Awal) dan semua catatan iuran per bulan. Saldo menjadi Rp 0.</p>
+  <p class="hint" style="color:var(--stop,#c0392b);font-weight:700;">Yang akan DIHAPUS PERMANEN: semua transaksi kas dan semua catatan iuran per bulan. Saldo menjadi Rp 0.</p>
   <p class="hint">Tidak ikut terhapus: data anggota, foto, galeri, kegiatan & kehadiran, PIN. File cadangan (backup) otomatis diunduh dulu.</p>
   <label class="f"><span>Tunggakan mulai dihitung dari bulan</span><input id="rsMulai" type="month"></label>
   <label class="f"><span>Ketik <b>RESET</b> untuk melanjutkan</span><input id="rsKonf" type="text" autocomplete="off" placeholder="RESET"></label>
@@ -591,10 +591,10 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.32";
+const APP_VER = "v2.33";
 const DEFAULT_IURAN = 20000;
 
-const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
+const KAT_MASUK  = ['Iuran Bulanan','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
 const KAT_KELUAR = ['Konsumsi','Perlengkapan','Transport','Sewa Tempat','Merchandise','Sosial','Administrasi','Lainnya'];
 const JABATAN    = ['Ketua','Wakil Ketua','Sekretaris','Bendahara','Humas','Seksi Acara','Anggota'];
 const BLN_PENDEK = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
@@ -812,7 +812,7 @@ function expectedMonths(m,y){ const cur=thisMonth(), s=startMonth(m), out=[]; fo
 function allDueMonths(m){ const s=startMonth(m), cur=thisMonth(); return s>cur ? [] : monthKeys(s,cur); }
 function arrears(m){ const miss=[]; let rp=0; allDueMonths(m).forEach(k=>{ const short=iuranTarget(k,m.id)-iuranBayar(k,m.id); if(short>0){ miss.push(k); rp+=short; } }); return {n:miss.length,rp,months:miss}; }
 function arrearsYear(m,y){ let n=0,rp=0; expectedMonths(m,y).forEach(k=>{ const sh=iuranTarget(k,m.id)-iuranBayar(k,m.id); if(sh>0){ n++; rp+=sh; } }); return {n,rp}; }
-function cellState(m,k){ const cur=thisMonth(); if(k<startMonth(m)) return 'na'; if(iuranLunas(k,m.id)) return 'ok'; if(iuranSebagian(k,m.id)) return 'part'; if(k<cur) return 'late'; if(k===cur) return 'due'; return 'future'; }
+function cellState(m,k){ const cur=thisMonth(); if(iuranLunas(k,m.id)) return 'ok'; if(iuranSebagian(k,m.id)) return 'part'; if(k<startMonth(m)) return 'na'; if(k<cur) return 'late'; if(k===cur) return 'due'; return 'future'; }
 const STATUS_META = { setahun:{label:'Lunas setahun',color:'#0b8a7c'}, lancar:{label:'Lancar',color:'#5fd6c4'}, tg12:{label:'Menunggak 1–2 bln',color:'#f5b942'}, tg3:{label:'Menunggak 3+ bln',color:'#ff8a65'}, never:{label:'Belum pernah bayar',color:'#e15c53'} };
 function memberStatus(m){
   const a=arrears(m), pernah=Object.keys(state.iuran).some(k=>iuranBayar(k,m.id)>0);
@@ -953,7 +953,7 @@ const logArr = () => Object.values(state.log).sort((a,b)=>(b.waktu||'').localeCo
 function renderDashboard(){
   const all=txArr(), tt=totals(all), bm=thisMonth(), y=new Date().getFullYear(), tb=totals(all.filter(t=>(t.tanggal||'').slice(0,7)===bm));
   $('heroSaldo').textContent=rupiah(tt.saldo); $('heroIn').textContent=rupiah(tb.masuk); $('heroOut').textContent=rupiah(tb.keluar);
-  $('heroAll').textContent=rupiah(tt.masuk); $('heroAllOut').textContent=rupiah(tt.keluar); $('heroAwal').textContent=tt.awal?`Termasuk saldo awal ${rupiah(tt.awal)}`:'';
+  $('heroAll').textContent=rupiah(tt.masuk); $('heroAllOut').textContent=rupiah(tt.keluar); $('heroAwal').textContent='';
   $('heroUpdated').textContent = ui.loadedAt ? 'Diperbarui '+ui.loadedAt.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}) : 'Transparan';
   $('verTxt').textContent = APP_VER;
   $('noExpenseNotice').style.display = (all.length && !all.some(t=>t.jenis!=='masuk')) ? 'flex' : 'none';
@@ -1041,7 +1041,7 @@ function openDash(kind){
     const cat=jenis=>{ const o={}; all.filter(t=>jenis==='masuk'?(t.jenis==='masuk'&&!isAwal(t)):t.jenis!=='masuk').forEach(t=>{ const k=kategoriOf(t); o[k]=(o[k]||0)+Number(t.jumlah||0); }); return Object.entries(o).sort((a,b)=>b[1]-a[1]); };
     const tbl=(rows,tot)=>rows.length?`<table class="rt"><tbody>${rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${rupiah(v)}</td><td class="r">${tot?Math.round(v/tot*100):0}%</td></tr>`).join('')}</tbody></table>`:'<div class="empty" style="padding:12px;">Belum ada</div>';
     title='Saldo Kas';
-    body=`<div class="dsum"><div><small>Saldo</small><b>${rupiah(tt.saldo)}</b></div><div><small>Saldo awal</small><b>${rupiah(tt.awal)}</b></div><div><small>Total masuk</small><b>${rupiah(tt.masuk)}</b></div><div><small>Total keluar</small><b>${rupiah(tt.keluar)}</b></div></div><div class="dsum"><div><small>Masuk bulan ini</small><b>${rupiah(tb.masuk)}</b></div><div><small>Keluar bulan ini</small><b>${rupiah(tb.keluar)}</b></div></div>`+
+    body=`<div class="dsum"><div><small>Saldo</small><b>${rupiah(tt.saldo)}</b></div>${tt.awal?`<div><small>Saldo sebelumnya</small><b>${rupiah(tt.awal)}</b></div>`:''}<div><small>Total masuk</small><b>${rupiah(tt.masuk)}</b></div><div><small>Total keluar</small><b>${rupiah(tt.keluar)}</b></div></div><div class="dsum"><div><small>Masuk bulan ini</small><b>${rupiah(tb.masuk)}</b></div><div><small>Keluar bulan ini</small><b>${rupiah(tb.keluar)}</b></div></div>`+
       `<div class="dsec">Pemasukan per kategori</div>${tbl(cat('masuk'),tt.masuk)}<div class="dsec">Pengeluaran per kategori</div>${tbl(cat('keluar'),tt.keluar)}`;
     acts=closeBtn+goBtn('Buka Kas',"goView('kas')");
   }
@@ -1182,7 +1182,7 @@ function filteredTx(){
 }
 function renderKas(){
   const list=filteredTx(), t=totals(list), allT=totals(txArr()), filtered=$('kasBulan').value||$('kasJenis').value||$('kasKategori').value||$('kasQ').value;
-  $('kasStats').innerHTML=`<div class="stat in"><label>Pemasukan${filtered?' (filter)':''}</label><div class="v">${rupiah(t.masuk)}</div></div><div class="stat out"><label>Pengeluaran${filtered?' (filter)':''}</label><div class="v">${rupiah(t.keluar)}</div></div><div class="stat"><label>Saldo Kas</label><div class="v">${rupiah(allT.saldo)}</div><div class="s">${allT.awal?`Saldo awal ${rupiah(allT.awal)} + pemasukan − pengeluaran<br>`:''}${list.length} transaksi ditampilkan</div></div>`;
+  $('kasStats').innerHTML=`<div class="stat in"><label>Pemasukan${filtered?' (filter)':''}</label><div class="v">${rupiah(t.masuk)}</div></div><div class="stat out"><label>Pengeluaran${filtered?' (filter)':''}</label><div class="v">${rupiah(t.keluar)}</div></div><div class="stat"><label>Saldo Kas</label><div class="v">${rupiah(allT.saldo)}</div><div class="s">${list.length} transaksi ditampilkan</div></div>`;
   const rows=kasRows(list,!$('kasQ').value);
   $('kasList').innerHTML = rows.length ? rows.slice(0,ui.kasLimit).map(r=>r.group?grpHTML(r,true):txItem(r.t,true)).join('') : '<div class="empty"><span class="ico">🧾</span>Tidak ada transaksi</div>';
   $('kasMore').style.display = rows.length>ui.kasLimit ? 'inline-block' : 'none';
@@ -1381,7 +1381,7 @@ function renderLaporan(){
   const rrows=kasRows(list.slice().reverse()).map(x=> x.group
     ? `<tr><td>${fmtDate(x.tanggal)}</td><td><b>Iuran ${labelBulan(x.bulan)}</b> — ${new Set(x.items.map(txMember)).size} anggota${x.bulan>thisMonth()?' <span class="tag warn">Di muka</span>':''}<div class="lap-names">${x.items.slice().sort((a,b)=>byUrut(state.members[txMember(a)]||{},state.members[txMember(b)]||{})).map(t=>{ const m=state.members[txMember(t)], nm=esc(m?m.nama:'?'); return Number(t.jumlah)<iuranNominal()?`${nm} <i>(${rupiah(t.jumlah)})</i>`:nm; }).join(', ')}</div></td><td class="hide-sm">Iuran Bulanan</td><td class="r">${rupiah(x.total)}</td><td class="r"></td></tr>`
     : `<tr><td>${fmtDate(x.t.tanggal)}</td><td>${esc(x.t.keterangan)}${x.t.memberId&&state.members[x.t.memberId]&&!(x.t.keterangan||'').includes(state.members[x.t.memberId].nama)?`<div class="lap-names">Anggota: ${esc(state.members[x.t.memberId].nama)}</div>`:''}</td><td class="hide-sm">${esc(kategoriOf(x.t))}</td><td class="r">${x.t.jenis==='masuk'?rupiah(x.t.jumlah):''}</td><td class="r">${x.t.jenis!=='masuk'?rupiah(x.t.jumlah):''}</td></tr>`).join('');
-  $('lapBody').innerHTML=`<div class="stats"><div class="stat"><label>Saldo Awal</label><div class="v">${rupiah(awal)}</div></div><div class="stat in"><label>Pemasukan</label><div class="v">${rupiah(t.masuk)}</div></div><div class="stat out"><label>Pengeluaran</label><div class="v">${rupiah(t.keluar)}</div></div><div class="stat warn"><label>Saldo Akhir</label><div class="v">${rupiah(awal+t.saldo)}</div></div>${iuranInfo}</div>
+  $('lapBody').innerHTML=`<div class="stats"><div class="stat"><label>Saldo Sebelumnya</label><div class="v">${rupiah(awal)}</div></div><div class="stat in"><label>Pemasukan</label><div class="v">${rupiah(t.masuk)}</div></div><div class="stat out"><label>Pengeluaran</label><div class="v">${rupiah(t.keluar)}</div></div><div class="stat warn"><label>Saldo Akhir</label><div class="v">${rupiah(awal+t.saldo)}</div></div>${iuranInfo}</div>
     <div class="g2">${tbl(masuk,t.masuk,'Pemasukan per Kategori')}${tbl(keluar,t.keluar,'Pengeluaran per Kategori')}</div>
     <div class="card"><div class="card-title">Rincian Transaksi — ${esc(r.label)} <small>${list.length} transaksi</small></div>${list.length?`<div class="lap-scroll"><table class="rt lap"><thead><tr><th>Tanggal</th><th>Keterangan</th><th class="hide-sm">Kategori</th><th class="r">Masuk</th><th class="r">Keluar</th></tr></thead><tbody>${rrows}</tbody><tfoot><tr><td colspan="2">Total</td><td class="hide-sm"></td><td class="r">${rupiah(t.masuk)}</td><td class="r">${rupiah(t.keluar)}</td></tr></tfoot></table></div><p class="hint" style="margin:10px 0 0;">Iuran bulanan diringkas per bulan, nama anggota yang membayar tertera di bawah tiap baris. Rincian lengkap per anggota ada di Excel.</p>`:'<div class="empty">Tidak ada transaksi pada periode ini</div>'}</div>`;
 }
