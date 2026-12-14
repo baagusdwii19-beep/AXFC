@@ -323,7 +323,7 @@
         <i class="dot"></i><span class="nm" id="roleName">Mode Lihat</span>
         <button id="btnLogin" onclick="openLogin()">Login Pengurus</button>
         <button id="btnSettings" class="plain admin-only" onclick="openSettings()" title="Pengaturan">⚙</button>
-        <button id="btnLogout" class="plain admin-only" onclick="logout()">Keluar</button>
+        <button id="btnLogout" class="plain" onclick="logout()">Keluar</button>
       </div>
     </div>
   </div>
@@ -576,7 +576,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.25";
+const APP_VER = "v2.26";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
