@@ -481,7 +481,7 @@
     <label class="f" style="text-align:center;align-items:center;"><span>Foto Mobil</span><img id="mFotoMobilPrev" class="imgprev" style="border-radius:12px;"><input type="file" accept="image/*" id="mFotoMobil" onchange="prevPhoto('mFotoMobil','mFotoMobilPrev')"></label>
   </div>
   <div class="row"><label class="f"><span>Nama Lengkap</span><input id="mNama" placeholder="Nama lengkap"></label></div>
-  <div class="row"><label class="f"><span>No. Reg</span><input id="mNo" placeholder="#2800"></label><label class="f"><span>Tanggal Bergabung</span><input type="date" id="mTgl"></label></div>
+  <div class="row"><label class="f"><span>No. Reg</span><input id="mNo" placeholder="#2800"></label><label class="f"><span>Mulai Iuran (bulan)</span><input type="month" id="mTgl"></label></div>
   <div class="row"><label class="f"><span>No. Polisi</span><input id="mPlat" placeholder="L 1234 XX" style="text-transform:uppercase;"></label><label class="f"><span>Tipe Mobil</span><select id="mTipe"><option value="">— Belum diisi —</option><option>Avanza</option><option>Veloz</option><option>Xenia</option><option>Lainnya</option></select></label></div>
   <div class="row"><label class="f"><span>No. HP / WA</span><input id="mHp" type="tel" placeholder="08xx"></label><label class="f"><span>Jabatan</span><select id="mJabatan"></select></label></div>
   <div class="row"><label class="f"><span>Status</span><select id="mStatus"><option value="aktif">Aktif</option><option value="nonaktif">Nonaktif</option></select></label></div>
@@ -576,7 +576,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.13";
+const APP_VER = "v2.14";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -726,7 +726,8 @@ const iuranLunas = (k,mid) => iuranRec(k,mid)?.status==='lunas';
 const iuranSebagian = (k,mid) => iuranRec(k,mid)?.status==='sebagian';
 const joinMonth = m => (m.tglGabung||'').slice(0,7);
 const firstTracked = () => Object.keys(state.iuran).sort()[0] || thisMonth();
-const startMonth = m => joinMonth(m) || firstTracked();
+const firstPaidMonth = id => { let f=''; Object.keys(state.iuran||{}).sort().some(k=>{ if(iuranBayar(k,id)>0){ f=k; return true; } return false; }); return f; };
+const startMonth = m => joinMonth(m) || (m.id&&firstPaidMonth(m.id)) || firstTracked();
 const byUrut = (a,b) => ((a.urut ?? 1e6)-(b.urut ?? 1e6)) || (a.createdAt||'').localeCompare(b.createdAt||'') || byNama(a,b);
 const tahunList = () => { const ys=new Set([new Date().getFullYear(), new Date().getFullYear()+1]); Object.keys(state.iuran).forEach(k=>ys.add(+k.slice(0,4))); return [...ys].sort((a,b)=>b-a); };
 function monthKeys(from,to){ const out=[]; let [y,m]=from.split('-').map(Number); const [ey,em]=to.split('-').map(Number); while(y<ey||(y===ey&&m<=em)){ out.push(`${y}-${pad2(m)}`); m++; if(m>12){ m=1; y++; } } return out; }
@@ -996,7 +997,7 @@ function openMemberModal(id){
   if(needAdmin()) return;
   const m=id?state.members[id]:null;
   $('mTitle').textContent=m?'Edit Anggota':'Tambah Anggota'; $('mId').value=id||'';
-  $('mNama').value=m?.nama||''; $('mNo').value=m?.noAnggota||''; $('mTgl').value=m?.tglGabung||todayStr();
+  $('mNama').value=m?.nama||''; $('mNo').value=m?.noAnggota||''; $('mTgl').value=(m?.tglGabung||'').slice(0,7)||thisMonth();
   $('mPlat').value=m?.plat||''; $('mTipe').value=m?.tipe||''; $('mHp').value=m?.hp||''; $('mJabatan').value=m?.jabatan||'Anggota'; $('mStatus').value=m?.status||'aktif';
   ['mFotoProfil','mFotoMobil'].forEach(i=>$(i).value='');
   const pp=$('mFotoProfilPrev'), pm=$('mFotoMobilPrev');
@@ -1009,7 +1010,7 @@ async function saveMember(){
   const editId=$('mId').value, id=editId||uid(), old=state.members[id]||{}, btn=$('mSaveBtn');
   btn.disabled=true; btn.innerHTML='<span class="spinner"></span>'; ui.uploadFailed=false;
   const [fp,fm]=await Promise.all([tryUpload($('mFotoProfil').files[0],'axfc-member-profil'),tryUpload($('mFotoMobil').files[0],'axfc-member-mobil')]);
-  const m={...old, nama, noAnggota:$('mNo').value.trim(), tglGabung:$('mTgl').value, plat:$('mPlat').value.trim().toUpperCase(), tipe:$('mTipe').value, hp:$('mHp').value.trim(), jabatan:$('mJabatan').value, status:$('mStatus').value, createdAt:old.createdAt||nowIso()};
+  const m={...old, nama, noAnggota:$('mNo').value.trim(), tglGabung:($('mTgl').value||old.tglGabung||'').slice(0,7),tglGabungPerkiraan:(($('mTgl').value||'')===(old.tglGabung||'').slice(0,7))?old.tglGabungPerkiraan:false, plat:$('mPlat').value.trim().toUpperCase(), tipe:$('mTipe').value, hp:$('mHp').value.trim(), jabatan:$('mJabatan').value, status:$('mStatus').value, createdAt:old.createdAt||nowIso()};
   if(fp) m.fotoProfil=fp; if(fm) m.fotoMobil=fm;
   await guard(async()=>{
     state.members[id]=m; await fbSet('members/'+id,m);
@@ -1332,13 +1333,13 @@ async function runImport(){
     const mp={}; Object.entries(s.members).forEach(([id,m])=>{ const ex=state.members[id];
       if(!ex){ mp[id]=m; return; }
       mp[`${id}/nama`]=m.nama; mp[`${id}/urut`]=m.urut; if(m.noAnggota) mp[`${id}/noAnggota`]=m.noAnggota;
-      if(ex.tglGabungPerkiraan!==false){ mp[`${id}/tglGabung`]=m.tglGabung; mp[`${id}/tglGabungPerkiraan`]=true; } });
+      if(ex.tglGabungPerkiraan!==false || !ex.tglGabung){ mp[`${id}/tglGabung`]=m.tglGabung; mp[`${id}/tglGabungPerkiraan`]=true; } });
     await fbPatch('members',mp);
     pr.textContent='Menyimpan iuran...'; for(const k of Object.keys(s.iuran)) await fbPatch('iuran/'+k,s.iuran[k]);
     pr.textContent='Menyimpan transaksi kas...'; await fbPatch('transaksi',s.transaksi);
     await fbSet('settings/iuranNominal',SEED_DATA.nominal); state.settings.iuranNominal=SEED_DATA.nominal;
     Object.keys(delTx).forEach(id=>delete state.transaksi[id]); Object.assign(state.transaksi,s.transaksi); state.iuran=s.iuran;
-    Object.entries(s.members).forEach(([id,m])=>{ const ex=state.members[id]; if(!ex){ state.members[id]=m; return; } ex.nama=m.nama; ex.urut=m.urut; if(m.noAnggota) ex.noAnggota=m.noAnggota; if(ex.tglGabungPerkiraan!==false){ ex.tglGabung=m.tglGabung; ex.tglGabungPerkiraan=true; } });
+    Object.entries(s.members).forEach(([id,m])=>{ const ex=state.members[id]; if(!ex){ state.members[id]=m; return; } ex.nama=m.nama; ex.urut=m.urut; if(m.noAnggota) ex.noAnggota=m.noAnggota; if(ex.tglGabungPerkiraan!==false || !ex.tglGabung){ ex.tglGabung=m.tglGabung; ex.tglGabungPerkiraan=true; } });
     logAktivitas('tambah',`Sinkron data ${SEED_DATA.src}: ${Object.keys(s.members).length} anggota, ${nTx} pembayaran iuran (${rupiah(total)})`);
     closeModal('importBg'); renderAll(); toast('Sinkron selesai ✅');
   }catch(e){ console.error(e); toast('Sinkron gagal. Cek koneksi lalu coba lagi.'); }
