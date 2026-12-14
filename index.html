@@ -303,6 +303,7 @@
 .cc-time span{font-size:clamp(16px,4.5vw,20px);font-weight:700;opacity:.72;}
 .cc-time em{font-style:normal;font-size:clamp(11px,3vw,13px);font-weight:800;opacity:.75;margin-left:6px;letter-spacing:1px;}
 .cc-chip{display:inline-block;margin-top:8px;padding:5px 12px;border-radius:999px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.28);font-size:11.5px;font-weight:700;backdrop-filter:blur(6px);}
+.kacc summary{gap:12px;}.kacc .kdot{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;font-weight:800;flex:0 0 auto;}.kacc .kdot.in{background:#dff5ec;color:#1a9a62;}.kacc .kdot.out{background:#ffe8e3;color:#e0574d;}.kacc .kn{flex:1;min-width:0;display:flex;flex-direction:column;font-size:14.5px;color:#14352f;white-space:nowrap;}.kacc summary b{font-size:14px;white-space:nowrap;}.kacc summary:after{margin-left:0;}.kacc .kn small{font-size:11.5px;font-weight:600;color:#7aa49d;}.kacc b.pos{color:#1a9a62;}.kacc b.neg{color:#e0574d;}.kacc .kbody{padding:2px 12px 6px;}.kacc .kbody:empty{display:none;}
 </style>
 </head>
 <body>
@@ -609,7 +610,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.40";
+const APP_VER = "v2.42";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -1208,12 +1209,18 @@ function filteredTx(){
   const b=$('kasBulan').value, j=$('kasJenis').value, k=$('kasKategori').value, q=($('kasQ').value||'').toLowerCase();
   return txArr().filter(t=>(!b||(t.tanggal||'').startsWith(b)) && (!j||(j==='masuk'?t.jenis==='masuk':t.jenis!=='masuk')) && (!k||kategoriOf(t)===k) && (!q||(t.keterangan||'').toLowerCase().includes(q)));
 }
+function kasGroupHTML(k){ const items=window._kasGroups?.[k]||[]; return kasRows(items.slice().sort((a,b)=>(b.tanggal||'').localeCompare(a.tanggal||'')),true).map(r=>r.group?grpHTML(r,true):txItem(r.t,true)).join(''); }
+function kasToggle(el){ const k=el.dataset.k; ui.kasOpen=ui.kasOpen||{}; ui.kasOpen[k]=el.open; const body=el.querySelector('.kbody'); if(el.open&&!body.innerHTML.trim()) body.innerHTML=kasGroupHTML(k); }
 function renderKas(){
   const list=filteredTx(), t=totals(list), allT=totals(txArr()), filtered=$('kasBulan').value||$('kasJenis').value||$('kasKategori').value||$('kasQ').value;
   $('kasStats').innerHTML=`<div class="stat in"><label>Pemasukan${filtered?' (filter)':''}</label><div class="v">${rupiah(t.masuk)}</div></div><div class="stat out"><label>Pengeluaran${filtered?' (filter)':''}</label><div class="v">${rupiah(t.keluar)}</div></div><div class="stat"><label>Saldo Kas</label><div class="v">${rupiah(allT.saldo)}</div><div class="s">${list.length} transaksi ditampilkan</div></div>`;
-  const rows=kasRows(list,!$('kasQ').value);
-  $('kasList').innerHTML = rows.length ? rows.slice(0,ui.kasLimit).map(r=>r.group?grpHTML(r,true):txItem(r.t,true)).join('') : '<div class="empty"><span class="ico">🧾</span>Tidak ada transaksi</div>';
-  $('kasMore').style.display = rows.length>ui.kasLimit ? 'inline-block' : 'none';
+  const groups={}; list.forEach(t=>{ const k=(t.jenis==='masuk'?'in':'out')+'|'+kategoriOf(t); (groups[k]=groups[k]||{k,masuk:t.jenis==='masuk',kat:kategoriOf(t),items:[]}).items.push(t); });
+  const gl=Object.values(groups).map(g=>({...g,tot:sum(g.items.map(t=>t.jumlah))})).sort((a,b)=>(b.masuk-a.masuk)||b.tot-a.tot);
+  ui.kasOpen=ui.kasOpen||{}; const forceOpen=!!($('kasQ').value||$('kasKategori').value);
+  window._kasGroups=Object.fromEntries(gl.map(g=>[g.k,g.items]));
+  $('kasList').innerHTML = gl.length ? gl.map(g=>{ const open=forceOpen||ui.kasOpen[g.k];
+    return `<details class="dacc kacc" data-k="${esc(g.k)}" ${open?'open':''} ontoggle="kasToggle(this)"><summary><span class="kdot ${g.masuk?'in':'out'}">${g.masuk?'↓':'↑'}</span><span class="kn">${esc(g.kat)}<small>${g.items.length} transaksi</small></span><b class="${g.masuk?'pos':'neg'}">${g.masuk?'+':'−'}${rupiah(g.tot)}</b></summary><div class="kbody">${open?kasGroupHTML(g.k):''}</div></details>`; }).join('') : '<div class="empty"><span class="ico">🧾</span>Tidak ada transaksi</div>';
+  $('kasMore').style.display='none';
 }
 function multiMonths(){
   const k=$('txBulan').value||thisMonth(), n=Math.min(Math.max(+$('txMulti').value||1,1),12), y=+k.slice(0,4), mo=+k.slice(5,7);
