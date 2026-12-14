@@ -471,9 +471,20 @@
   <div class="row"><label class="f"><span>Nominal Iuran Bulanan (Rp)</span><input id="stNominal" type="number" inputmode="numeric"></label></div>
   <div class="row"><label class="f"><span>PIN Baru (kosongkan jika tidak diganti)</span><input id="stPin" type="password" inputmode="numeric" maxlength="8"></label></div>
   <div class="row"><label class="f"><span>Ulangi PIN Baru</span><input id="stPin2" type="password" inputmode="numeric" maxlength="8"></label></div>
+  <div class="row"><label class="f"><span>Tunggakan dihitung mulai bulan</span><input id="stAwalCatat" type="month"></label></div>
   <div class="row" style="margin-bottom:8px;"><button class="btn ghost small" onclick="openImport()">🔄 Sinkron data dari Excel (Laporan Kas 2025–2027)</button></div>
+  <div class="row" style="margin-bottom:8px;"><button class="btn danger small" onclick="openReset()">🧹 Reset semua data keuangan</button></div>
   <p class="hint">PIN adalah kunci ringan agar anggota biasa tidak sengaja mengubah data. Untuk keamanan penuh, atur juga aturan (rules) Firebase kamu.</p>
   <div class="actions"><button class="btn ghost" onclick="closeModal('settingsBg')">Batal</button><button class="btn" onclick="saveSettings()">Simpan</button></div>
+</div></div>
+
+<div class="modal-bg" id="resetBg"><div class="modal">
+  <h3>🧹 Reset Semua Data Keuangan</h3>
+  <p class="hint" style="color:var(--stop,#c0392b);font-weight:700;">Yang akan DIHAPUS PERMANEN: semua transaksi kas (termasuk Saldo Awal) dan semua catatan iuran per bulan. Saldo menjadi Rp 0.</p>
+  <p class="hint">Tidak ikut terhapus: data anggota, foto, galeri, kegiatan & kehadiran, PIN. File cadangan (backup) otomatis diunduh dulu.</p>
+  <label class="f"><span>Tunggakan mulai dihitung dari bulan</span><input id="rsMulai" type="month"></label>
+  <label class="f"><span>Ketik <b>RESET</b> untuk melanjutkan</span><input id="rsKonf" type="text" autocomplete="off" placeholder="RESET"></label>
+  <div class="actions"><button class="btn ghost" onclick="closeModal('resetBg')">Batal</button><button class="btn danger" onclick="runReset()">Hapus Semua</button></div>
 </div></div>
 
 <div class="modal-bg" id="memberBg"><div class="modal">
@@ -580,7 +591,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.30";
+const APP_VER = "v2.31";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -739,9 +750,26 @@ function applyMode(){
   $('roleName').textContent = session.admin ? session.nama : 'Mode Lihat';
   $('btnLogin').style.display = session.admin ? 'none' : '';
 }
+function openReset(){ if(needAdmin()) return; $('rsKonf').value=''; { const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+1); $('rsMulai').value=`${d.getFullYear()}-${pad2(d.getMonth()+1)}`; } closeModal('settingsBg'); openModal('resetBg'); }
+async function runReset(){
+  if(needAdmin()) return;
+  if($('rsKonf').value.trim().toUpperCase()!=='RESET'){ toast('Ketik RESET dulu untuk konfirmasi'); return; }
+  const mulai=$('rsMulai').value||thisMonth();
+  await guard(async()=>{
+    const bk={waktu:new Date().toISOString(),transaksi:state.transaksi,iuran:state.iuran,settings:{...state.settings,pinHash:undefined}};
+    saveBlob(new Blob([JSON.stringify(bk,null,1)],{type:'application/json'}),`Backup_Keuangan_AXFC_${todayStr()}.json`);
+    await new Promise(r=>setTimeout(r,600));
+    const n=Object.keys(state.transaksi).length;
+    await fbDelete('transaksi'); await fbDelete('iuran');
+    await fbSet('settings/migArusKas2026',state.settings.migArusKas2026||new Date().toISOString()); await fbSet('settings/awalCatat',mulai);
+    state.transaksi={}; state.iuran={}; state.settings.migArusKas2026=state.settings.migArusKas2026||new Date().toISOString(); state.settings.awalCatat=mulai;
+    logAktivitas('hapus',`RESET keuangan: ${n} transaksi & seluruh catatan iuran dihapus (backup diunduh). Tunggakan dihitung mulai ${labelBulan(mulai)}`);
+    closeModal('resetBg'); renderAll(); toast('Data keuangan direset. Saldo Rp 0 ✅');
+  });
+}
 function openSettings(){
   if(needAdmin()) return;
-  $('stNominal').value=iuranNominal(); $('stPin').value=''; $('stPin2').value=''; openModal('settingsBg');
+  $('stNominal').value=iuranNominal(); $('stAwalCatat').value=state.settings.awalCatat||''; $('stPin').value=''; $('stPin2').value=''; openModal('settingsBg');
 }
 async function saveSettings(){
   if(needAdmin()) return;
@@ -749,6 +777,7 @@ async function saveSettings(){
   if(p1){ if(!/^\d{4,8}$/.test(p1)){ toast('PIN harus 4–8 angka'); return; } if(p1!==p2){ toast('PIN tidak sama'); return; } }
   await guard(async()=>{
     if(nom!==iuranNominal()){ state.settings.iuranNominal=nom; await fbSet('settings/iuranNominal',nom); logAktivitas('ubah',`Nominal iuran bulanan diubah menjadi ${rupiah(nom)}`); }
+    const ac=$('stAwalCatat').value||null; if((ac||null)!==(state.settings.awalCatat||null)){ state.settings.awalCatat=ac; await fbSet('settings/awalCatat',ac); logAktivitas('ubah',ac?`Tunggakan dihitung mulai ${labelBulan(ac)}`:'Batas awal tunggakan dihapus'); }
     if(p1){ const h=await hashPin(p1); state.settings.pinHash=h; await fbSet('settings/pinHash',h); saveSession(); logAktivitas('ubah','PIN pengurus diganti'); }
     closeModal('settingsBg'); renderAll(); toast('Pengaturan disimpan');
   });
@@ -774,7 +803,7 @@ const iuranSebagian = (k,mid) => iuranRec(k,mid)?.status==='sebagian';
 const joinMonth = m => (m.tglGabung||'').slice(0,7);
 const firstTracked = () => Object.keys(state.iuran).sort()[0] || thisMonth();
 const firstPaidMonth = id => { let f=''; Object.keys(state.iuran||{}).sort().some(k=>{ if(iuranBayar(k,id)>0){ f=k; return true; } return false; }); return f; };
-const startMonth = m => joinMonth(m) || (m.id&&firstPaidMonth(m.id)) || firstTracked();
+const startMonth = m => { const b=joinMonth(m) || (m.id&&firstPaidMonth(m.id)) || firstTracked(), a=state.settings.awalCatat; return a&&a>b?a:b; };
 const byUrut = (a,b) => ((a.urut ?? 1e6)-(b.urut ?? 1e6)) || (a.createdAt||'').localeCompare(b.createdAt||'') || byNama(a,b);
 const tahunList = () => { const ys=new Set([new Date().getFullYear(), new Date().getFullYear()+1]); Object.keys(state.iuran).forEach(k=>ys.add(+k.slice(0,4))); return [...ys].sort((a,b)=>b-a); };
 function monthKeys(from,to){ const out=[]; let [y,m]=from.split('-').map(Number); const [ey,em]=to.split('-').map(Number); while(y<ey||(y===ey&&m<=em)){ out.push(`${y}-${pad2(m)}`); m++; if(m>12){ m=1; y++; } } return out; }
