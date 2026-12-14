@@ -290,6 +290,7 @@
   .lap-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;} table.lap td,table.lap th{padding-left:6px;padding-right:6px;} table.lap td.r{white-space:nowrap;}
   @media(max-width:560px){ table.lap .hide-sm{display:none;} table.lap{font-size:11.5px;} table.lap th{font-size:9.5px;letter-spacing:.2px;padding:8px 3px;} table.lap td{padding:9px 3px;} .lap-names{font-size:10.5px;} }
 .dfoto{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}.dfoto .p{position:relative;aspect-ratio:1/1;border-radius:14px;overflow:hidden;background:#e6f4f1;cursor:pointer;}.dfoto img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s;}.dfoto .p:hover img{transform:scale(1.05);}.dfoto .p span{position:absolute;left:0;right:0;bottom:0;padding:16px 8px 6px;font-size:11px;font-weight:700;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.55));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}@media(min-width:760px){.dfoto{grid-template-columns:repeat(6,1fr);}}
+.dacc{border:1px solid #dcefea;border-radius:14px;margin:8px 0;background:#fff;overflow:hidden;}.dacc summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;font-weight:700;color:#0b6b60;background:#f1faf8;}.dacc summary::-webkit-details-marker{display:none;}.dacc summary:after{content:'▾';margin-left:4px;transition:transform .2s;color:#0b8a7c;}.dacc[open] summary:after{transform:rotate(180deg);}.dacc summary span{flex:1;}.dacc[open] summary{border-bottom:1px solid #dcefea;}.dacc>.tx,.dacc>div{padding-left:10px;padding-right:10px;}
 </style>
 </head>
 <body>
@@ -575,7 +576,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.24";
+const APP_VER = "v2.25";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Saldo Awal','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -972,7 +973,7 @@ function openDash(kind){
     const tot=sum(list.map(t=>t.jumlah)), g={}; list.forEach(t=>{ const k=kategoriOf(t); g[k]=(g[k]||0)+Number(t.jumlah||0); });
     const rows=Object.entries(g).sort((a,b)=>b[1]-a[1]);
     title=`${masuk?'Pemasukan':'Pengeluaran'} ${scope==='bulan'?labelBulanPanjang(bm):'(semua waktu)'}`;
-    body=list.length?`<div class="dsum"><div><small>Total ${masuk?'pemasukan':'pengeluaran'}</small><b>${rupiah(tot)}</b></div><div><small>Jumlah transaksi</small><b>${list.length}</b></div></div><div class="dsec">Ringkasan</div><table class="rt"><tbody>${rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${rupiah(v)}</td><td class="r">${tot?Math.round(v/tot*100):0}%</td></tr>`).join('')}</tbody></table>`+rows.map(([k,v])=>`<div class="dsec">${esc(k)} <b>(${rupiah(v)})</b></div>`+kasRows(list.filter(t=>kategoriOf(t)===k).sort((x,y)=>(y.tanggal||'').localeCompare(x.tanggal||''))).map(r=>r.group?grpHTML(r,false):txItem(r.t,false)).join('')).join(''):`<div class="empty" style="padding:18px;">Belum ada ${masuk?'pemasukan':'pengeluaran'}</div>`;
+    body=list.length?`<div class="dsum"><div><small>Total ${masuk?'pemasukan':'pengeluaran'}</small><b>${rupiah(tot)}</b></div><div><small>Jumlah transaksi</small><b>${list.length}</b></div></div><div class="dsec">Ringkasan</div><table class="rt"><tbody>${rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${rupiah(v)}</td><td class="r">${tot?Math.round(v/tot*100):0}%</td></tr>`).join('')}</tbody></table>`+rows.map(([k,v])=>`<details class="dacc"><summary><span>${esc(k)}</span><b>${rupiah(v)}</b></summary>`+kasRows(list.filter(t=>kategoriOf(t)===k).sort((x,y)=>(y.tanggal||'').localeCompare(x.tanggal||''))).map(r=>r.group?grpHTML(r,false):txItem(r.t,false)).join('')+`</details>`).join(''):`<div class="empty" style="padding:18px;">Belum ada ${masuk?'pemasukan':'pengeluaran'}</div>`;
     acts=closeBtn+goBtn('Buka Kas',`goView('kas')`);
   } else if(kind==='anggota'){
     title=`Anggota Aktif (${aktif.length})`;
