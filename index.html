@@ -563,7 +563,7 @@ body.bn3 .bnav button#bnMore span{font-weight:800;color:#0b6b60;}
   <div class="row"><label class="f"><span>Jatuh tempo iuran (tanggal tiap bulan, 1–28)</span><input id="stJT" type="number" inputmode="numeric" min="1" max="28"></label></div>
   <div class="row"><label class="f"><span>Tunggakan dihitung mulai bulan</span><input id="stAwalCatat" type="month"></label></div>
   <div class="row" style="margin-bottom:8px;"><button class="btn ghost small" onclick="openImport()">🔄 Sinkron data dari Excel (Laporan Kas 2025–2027)</button></div>
-  <div class="row" style="margin-bottom:4px;"><button class="btn small" onclick="backupData()">💾 Backup semua data</button></div>
+  <div class="row" style="margin-bottom:4px;"><button class="btn small" onclick="backupData()">💾 Backup semua data</button><button class="btn ghost small" onclick="openRestore()">♻️ Pulihkan</button></div>
   <p class="hint" id="bkInfo" style="margin:0 0 10px;"></p>
   <div class="row" style="margin-bottom:8px;"><button class="btn danger small" onclick="openReset()">🧹 Reset semua data keuangan</button></div>
   <p class="hint">PIN adalah kunci ringan agar anggota biasa tidak sengaja mengubah data. Untuk keamanan penuh, atur juga aturan (rules) Firebase kamu.</p>
@@ -577,6 +577,13 @@ body.bn3 .bnav button#bnMore span{font-weight:800;color:#0b6b60;}
   <label class="f"><span>Tunggakan mulai dihitung dari bulan (kosongkan = sejak bulan anggota bergabung)</span><input id="rsMulai" type="month"></label>
   <label class="f"><span>Ketik <b>RESET</b> untuk melanjutkan</span><input id="rsKonf" type="text" autocomplete="off" placeholder="RESET"></label>
   <div class="actions"><button class="btn ghost" onclick="closeModal('resetBg')">Batal</button><button class="btn danger" onclick="runReset()">Hapus Semua</button></div>
+</div></div>
+
+<div class="modal-bg" id="restoreBg"><div class="modal">
+  <h3>♻️ Pulihkan dari Backup</h3>
+  <p class="hint">Backup otomatis dibuat tiap 7 hari saat pengurus membuka aplikasi, dan sebelum reset, sinkron Excel, atau pemulihan. Disimpan 12 terakhir.</p>
+  <div id="restoreList" style="max-height:50vh;overflow:auto;"></div>
+  <div class="actions"><button class="btn ghost" onclick="closeModal('restoreBg')">Tutup</button></div>
 </div></div>
 
 <div class="modal-bg" id="memberBg"><div class="modal">
@@ -683,7 +690,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.47";
+const APP_VER = "v2.48";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -759,9 +766,46 @@ async function loadAll(){
     ui.loadedAt=new Date();
   }catch(e){ toast('Gagal memuat data. Cek koneksi / konfigurasi Firebase.'); }
   topLoad(false);
-  restoreSession(); applyMode(); renderAll(); migrasiArusKas();
+  restoreSession(); applyMode(); renderAll(); migrasiArusKas(); autoBackupCek();
 }
 
+
+
+/* ---------------- backup otomatis (snapshot di database, terpisah dari data utama) ---------------- */
+const BK_KEEP=12, BK_HARI=7;
+const bkUrl=p=>`${FIREBASE_DB_URL}/axfc_backup/${p}.json`;
+async function bkReq(p,method,body){ const r=await fetch(bkUrl(p),{method,body:body===undefined?undefined:JSON.stringify(body)}); if(!r.ok) throw new Error('backup '+method+' gagal'); return method==='GET'?r.json():null; }
+async function snapshotData(jenis){
+  if(!cfgReady()||!Object.keys(state.members).length) return null;
+  const d=new Date(), key=`${d.getFullYear()}${pad2(d.getMonth()+1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
+  const ringkas=`${Object.keys(state.members).length} anggota, ${Object.keys(state.transaksi).length} transaksi, saldo ${rupiah(totals(txArr()).saldo)}`;
+  await bkReq('data/'+key,'PUT',{members:state.members,iuran:state.iuran,transaksi:state.transaksi,kegiatan:state.kegiatan});
+  await bkReq('meta/'+key,'PUT',{waktu:d.toISOString(),jenis,ringkas,versi:APP_VER});
+  try{ const meta=await bkReq('meta','GET')||{}, ks=Object.keys(meta).sort(); for(const k of ks.slice(0,Math.max(0,ks.length-BK_KEEP))){ await bkReq('data/'+k,'DELETE'); await bkReq('meta/'+k,'DELETE'); } }catch(e){}
+  return key;
+}
+let _bkRun=false;
+async function autoBackupCek(){
+  if(_bkRun||!cfgReady()||!isAdmin()||!ui.loadedAt) return; const last=state.settings.lastAutoBackup;
+  if(last && Date.now()-new Date(last).getTime()<BK_HARI*864e5) return; _bkRun=true;
+  try{ const k=await snapshotData('otomatis'); if(k){ const now=nowIso(); state.settings.lastAutoBackup=now; await fbSet('settings/lastAutoBackup',now); } }catch(e){ console.error(e); _bkRun=false; }
+}
+async function openRestore(){
+  if(needAdmin()) return; closeModal('settingsBg'); openModal('restoreBg'); const box=$('restoreList'); box.innerHTML='<div class="empty" style="padding:16px;"><span class="spinner"></span></div>';
+  try{ const meta=await bkReq('meta','GET')||{}, ks=Object.keys(meta).sort().reverse();
+    box.innerHTML=ks.length?ks.map(k=>{ const m=meta[k]; return `<div class="chk" style="justify-content:space-between;gap:8px;"><div style="flex:1;min-width:0;"><b>${new Date(m.waktu).toLocaleString('id-ID',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}</b> <span class="tag ${m.jenis==='otomatis'?'ok':'warn'}">${esc(m.jenis)}</span><div style="font-size:12px;color:#7aa49d;">${esc(m.ringkas||'')}</div></div><button class="btn small ghost" onclick="restoreBackup('${k}')">Pulihkan</button></div>`; }).join(''):'<div class="empty" style="padding:16px;">Belum ada backup otomatis. Backup dibuat otomatis tiap 7 hari saat pengurus membuka aplikasi.</div>';
+  }catch(e){ box.innerHTML='<div class="empty" style="padding:16px;">Gagal memuat daftar backup</div>'; }
+}
+async function restoreBackup(key){
+  if(needAdmin()) return;
+  if(!await confirmDialog('Pulihkan data ini?','Anggota, iuran, transaksi, dan kegiatan akan diganti dengan isi backup tersebut. Data saat ini disimpan dulu sebagai backup baru, jadi bisa dikembalikan lagi. Foto dan PIN tidak berubah.')) return;
+  await guard(async()=>{
+    await snapshotData('sebelum pulihkan');
+    const d=await bkReq('data/'+key,'GET'); if(!d) throw new Error('data kosong');
+    await fbSet('members',d.members||{}); await fbSet('iuran',d.iuran||{}); await fbSet('transaksi',d.transaksi||{}); await fbSet('kegiatan',d.kegiatan||{});
+    logAktivitas('pulihkan',`Data dipulihkan dari backup ${key}`); closeModal('restoreBg'); await loadAll(); toast('Data berhasil dipulihkan ✅');
+  });
+}
 
 /* ---------------- migrasi satu kali: arus kas Chapter (Ags–Nov 2026) ---------------- */
 const ARUS_AWAL = { tgl:'2026-08-24', akhirTgl:'2026-11-29', saldoAkhir:14701500 };
@@ -866,6 +910,7 @@ async function runReset(){
   if($('rsKonf').value.trim().toUpperCase()!=='RESET'){ toast('Ketik RESET dulu untuk konfirmasi'); return; }
   const mulai=$('rsMulai').value||null;
   await guard(async()=>{
+    try{ await snapshotData('sebelum reset'); }catch(e){}
     const bk={waktu:new Date().toISOString(),transaksi:state.transaksi,iuran:state.iuran,settings:{...state.settings,pinHash:undefined}};
     saveBlob(new Blob([JSON.stringify(bk,null,1)],{type:'application/json'}),`Backup_Keuangan_AXFC_${todayStr()}.json`);
     await new Promise(r=>setTimeout(r,600));
@@ -1691,6 +1736,7 @@ async function runImport(){
   if(needAdmin()) return;
   const hasData=memberArr().length||Object.keys(state.transaksi).length;
   if(hasData && !await confirmDialog('Sinkronkan dengan Excel?','Semua catatan iuran diganti persis seperti Excel, termasuk iuran yang kamu catat manual di aplikasi. Foto profil, data anggota yang sudah dilengkapi, pemasukan/pengeluaran lain, kegiatan & galeri TIDAK diubah.','Sinkronkan')) return;
+  try{ await snapshotData('sebelum sinkron Excel'); }catch(e){}
   const btn=$('impBtn'), pr=$('impProgress'); btn.disabled=true; btn.innerHTML='<span class="spinner"></span>';
   try{
     const s=seedBuild(), nTx=Object.keys(s.transaksi).length, total=sum(Object.values(s.transaksi).map(t=>t.jumlah));
