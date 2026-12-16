@@ -563,6 +563,8 @@ body.bn3 .bnav button#bnMore span{font-weight:800;color:#0b6b60;}
   <div class="row"><label class="f"><span>Jatuh tempo iuran (tanggal tiap bulan, 1–28)</span><input id="stJT" type="number" inputmode="numeric" min="1" max="28"></label></div>
   <div class="row"><label class="f"><span>Tunggakan dihitung mulai bulan</span><input id="stAwalCatat" type="month"></label></div>
   <div class="row" style="margin-bottom:8px;"><button class="btn ghost small" onclick="openImport()">🔄 Sinkron data dari Excel (Laporan Kas 2025–2027)</button></div>
+  <div class="row" style="margin-bottom:4px;"><button class="btn small" onclick="backupData()">💾 Backup semua data</button></div>
+  <p class="hint" id="bkInfo" style="margin:0 0 10px;"></p>
   <div class="row" style="margin-bottom:8px;"><button class="btn danger small" onclick="openReset()">🧹 Reset semua data keuangan</button></div>
   <p class="hint">PIN adalah kunci ringan agar anggota biasa tidak sengaja mengubah data. Untuk keamanan penuh, atur juga aturan (rules) Firebase kamu.</p>
   <div class="actions"><button class="btn ghost" onclick="closeModal('settingsBg')">Batal</button><button class="btn" onclick="saveSettings()">Simpan</button></div>
@@ -681,7 +683,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.46";
+const APP_VER = "v2.47";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -848,6 +850,16 @@ function applyMode(){
   $('roleName').textContent = session.admin ? session.nama : 'Mode Lihat';
   $('btnLogin').style.display = session.admin ? 'none' : '';
 }
+function bkInfoUpdate(){ const el=$('bkInfo'); if(!el) return; let t=null; try{ t=localStorage.getItem('axfc_lastBackup'); }catch(e){} el.textContent=t?`Backup terakhir di perangkat ini: ${new Date(t).toLocaleString('id-ID',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})}`:'Belum pernah backup di perangkat ini. Simpan file hasilnya di tempat aman (Google Drive / WhatsApp ke diri sendiri).'; }
+function backupData(){
+  if(needAdmin()) return;
+  const st=state, data={app:'AXFC',versi:APP_VER,waktu:new Date().toISOString(),members:st.members,iuran:st.iuran,transaksi:st.transaksi,kegiatan:st.kegiatan,foto:st.foto,log:st.log,settings:{...st.settings,pinHash:undefined}};
+  const blob=new Blob([JSON.stringify(data)],{type:'application/json'}), d=new Date(), nm=`Backup_AXFC_${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}.json`;
+  const ringkas=`${Object.keys(st.members).length} anggota, ${Object.keys(st.transaksi).length} transaksi, ${Object.keys(st.foto).length} foto`;
+  try{ localStorage.setItem('axfc_lastBackup',d.toISOString()); }catch(e){}
+  if(/iPhone|iPad|Android/i.test(navigator.userAgent)&&navigator.canShare){ const f=new File([blob],nm,{type:'application/json'}); if(navigator.canShare({files:[f]})){ navigator.share({files:[f]}).then(()=>{ logAktivitas('backup',`Backup data: ${ringkas}`); toast('Backup siap ✅'); }).catch(e=>{ if(e&&e.name!=='AbortError') saveBlob(blob,nm); }); bkInfoUpdate(); return; } }
+  saveBlob(blob,nm); logAktivitas('backup',`Backup data: ${ringkas}`); bkInfoUpdate(); toast(`Backup diunduh ✅ (${ringkas})`);
+}
 function openReset(){ if(needAdmin()) return; $('rsKonf').value=''; $('rsMulai').value=''; closeModal('settingsBg'); openModal('resetBg'); }
 async function runReset(){
   if(needAdmin()) return;
@@ -867,7 +879,7 @@ async function runReset(){
 }
 function openSettings(){
   if(needAdmin()) return;
-  $('stNominal').value=iuranNominal(); $('stAwalCatat').value=state.settings.awalCatat||''; $('stJT').value=jatuhTempo(); $('stPin').value=''; $('stPin2').value=''; openModal('settingsBg');
+  $('stNominal').value=iuranNominal(); bkInfoUpdate(); $('stAwalCatat').value=state.settings.awalCatat||''; $('stJT').value=jatuhTempo(); $('stPin').value=''; $('stPin2').value=''; openModal('settingsBg');
 }
 async function saveSettings(){
   if(needAdmin()) return;
