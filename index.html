@@ -249,7 +249,7 @@
 
   @media(max-width:560px){.brand img{height:38px;}.brand-s{display:none;}.role-chip span.nm{display:none;}}
   @media print{
-    header,nav,.no-print,.toast,.cfg-banner,footer,.notice{display:none !important;}
+    header,nav,.bnav,.msheet-bg,.no-print,.toast,.cfg-banner,footer,.notice{display:none !important;} body{padding-bottom:0 !important;}
     .view{display:none !important;} #view-laporan{display:block !important;}
     #printHead{display:block;margin-bottom:14px;border-bottom:2px solid #0b8a7c;padding-bottom:8px;}
     .card{box-shadow:none;break-inside:avoid;} main{padding:0;}
@@ -371,6 +371,7 @@ body.bn3 .bnav button#bnMore span{font-weight:800;color:#0b6b60;}
 .qadd b{width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.28);display:grid;place-items:center;font-size:17px;line-height:1;}
 .qadd .qin{background:linear-gradient(135deg,#ff8a6a,#ff6b57);}
 .qadd .qout{background:linear-gradient(135deg,#0b8a7c,#2cc6b1);}
+@media(min-width:760px){.bnav{left:50%;right:auto;transform:translateX(-50%);width:520px;border-radius:26px 26px 0 0;border:1px solid #dcefea;border-bottom:none;}.msheet{max-width:520px;margin:0 auto;}}
 </style>
 </head>
 <body class="bn3">
@@ -680,7 +681,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.45";
+const APP_VER = "v2.46";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
