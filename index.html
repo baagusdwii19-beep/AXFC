@@ -690,7 +690,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.48";
+const APP_VER = "v2.49";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -752,9 +752,10 @@ document.addEventListener('keydown', e=>{ if(e.key==='Escape') document.querySel
 
 /* ---------------- Firebase REST ---------------- */
 async function fbGet(path){ if(!cfgReady()) return null; const r=await fetch(`${FIREBASE_DB_URL}/${DB_PATH}/${path}.json`); if(!r.ok) throw new Error('GET gagal'); return r.json(); }
-async function fbSet(path,data){ if(!cfgReady()) return; const r=await fetch(`${FIREBASE_DB_URL}/${DB_PATH}/${path}.json`,{method:'PUT',body:JSON.stringify(data)}); if(!r.ok) throw new Error('PUT gagal'); return r.json(); }
-async function fbDelete(path){ if(!cfgReady()) return; const r=await fetch(`${FIREBASE_DB_URL}/${DB_PATH}/${path}.json`,{method:'DELETE'}); if(!r.ok) throw new Error('DELETE gagal'); }
-async function fbPatch(path,data){ if(!cfgReady()) return; const r=await fetch(`${FIREBASE_DB_URL}/${DB_PATH}/${path}.json`,{method:'PATCH',body:JSON.stringify(data)}); if(!r.ok) throw new Error('PATCH gagal'); return r.json(); }
+function touchChange(path){ if(!/^(transaksi|iuran|kegiatan)(\/|$)/.test(path)) return; const now=nowIso(); state.settings.lastChange=now; fetch(`${FIREBASE_DB_URL}/${DB_PATH}/settings/lastChange.json`,{method:'PUT',body:JSON.stringify(now)}).catch(()=>{}); }
+async function fbSet(path,data){ if(!cfgReady()) return; const r=await fetch(`${FIREBASE_DB_URL}/${DB_PATH}/${path}.json`,{method:'PUT',body:JSON.stringify(data)}); if(!r.ok) throw new Error('PUT gagal'); touchChange(path); return r.json(); }
+async function fbDelete(path){ if(!cfgReady()) return; const r=await fetch(`${FIREBASE_DB_URL}/${DB_PATH}/${path}.json`,{method:'DELETE'}); if(!r.ok) throw new Error('DELETE gagal'); touchChange(path); }
+async function fbPatch(path,data){ if(!cfgReady()) return; const r=await fetch(`${FIREBASE_DB_URL}/${DB_PATH}/${path}.json`,{method:'PATCH',body:JSON.stringify(data)}); if(!r.ok) throw new Error('PATCH gagal'); touchChange(path); return r.json(); }
 async function guard(fn){ try{ return await fn(); }catch(e){ console.error(e); toast('Gagal menyimpan ke server. Cek koneksi lalu coba lagi.'); } }
 
 async function loadAll(){
@@ -1122,7 +1123,8 @@ function renderDashboard(){
   const all=txArr(), tt=totals(all), bm=thisMonth(), y=new Date().getFullYear(), tb=totals(all.filter(t=>(t.tanggal||'').slice(0,7)===bm));
   $('heroSaldo').textContent=rupiah(tt.saldo); $('heroIn').textContent=rupiah(tb.masuk); $('heroOut').textContent=rupiah(tb.keluar);
   $('heroAll').textContent=rupiah(tt.masuk); $('heroAllOut').textContent=rupiah(tt.keluar);
-  $('heroUpdated').textContent = ui.loadedAt ? 'Diperbarui '+ui.loadedAt.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}) : 'Transparan';
+  { const lc=state.settings.lastChange; const d=lc?new Date(lc):null;
+    $('heroUpdated').textContent = (d&&!isNaN(d)) ? 'Diperbarui '+d.toLocaleDateString('id-ID',{day:'numeric',month:'short'})+', '+d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}).replace(':','.') : 'Transparan'; }
   $('verTxt').textContent = APP_VER;
   $('noExpenseNotice').style.display = (all.length && !all.some(t=>t.jenis!=='masuk')) ? 'flex' : 'none';
   $('importBanner').style.display = (cfgReady() && !memberArr().length && isAdmin()) ? 'flex' : 'none';
