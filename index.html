@@ -549,7 +549,8 @@ body.bn3 .bnav button#bnMore span{font-weight:800;color:#0b6b60;}
 <div class="modal-bg" id="loginBg"><div class="modal">
   <h3 id="lgTitle">Login Pengurus</h3>
   <p class="hint" id="lgHint">Hanya pengurus yang bisa mengubah data. Semua perubahan tercatat atas nama kamu.</p>
-  <div class="row"><label class="f"><span>Nama Pengurus</span><input id="lgNama" list="lgNames" placeholder="Nama kamu" autocomplete="off"></label><datalist id="lgNames"></datalist></div>
+  <div class="row" id="lgNamaRow"><label class="f"><span>Nama Pengurus</span><input id="lgNama" list="lgNames" placeholder="Nama kamu" autocomplete="off"></label><datalist id="lgNames"></datalist></div>
+  <div class="row" id="lgSelRow" style="display:none;"><label class="f"><span>Nama Pengurus</span><select id="lgSel"></select></label></div>
   <div class="row"><label class="f"><span>PIN (4–8 angka)</span><input id="lgPin" type="password" inputmode="numeric" maxlength="8" placeholder="••••"></label></div>
   <div class="row" id="lgPin2Row" style="display:none;"><label class="f"><span>Ulangi PIN</span><input id="lgPin2" type="password" inputmode="numeric" maxlength="8" placeholder="••••"></label></div>
   <div class="actions"><button class="btn ghost" onclick="closeModal('loginBg')">Batal</button><button class="btn" id="lgBtn" onclick="doLogin()">Masuk</button></div>
@@ -558,7 +559,8 @@ body.bn3 .bnav button#bnMore span{font-weight:800;color:#0b6b60;}
 <div class="modal-bg" id="settingsBg"><div class="modal">
   <h3>Pengaturan</h3>
   <div class="row"><label class="f"><span>Nominal Iuran Bulanan (Rp)</span><input id="stNominal" type="number" inputmode="numeric"></label></div>
-  <div class="row"><label class="f"><span>PIN Baru (kosongkan jika tidak diganti)</span><input id="stPin" type="password" inputmode="numeric" maxlength="8"></label></div>
+  <div class="row" id="stKelolaRow" style="margin-bottom:8px;display:none;"><button class="btn ghost small" onclick="openPengurus()">👥 Kelola Pengurus</button></div>
+  <div class="row"><label class="f"><span>PIN Baru milikmu (kosongkan jika tidak diganti)</span><input id="stPin" type="password" inputmode="numeric" maxlength="8"></label></div>
   <div class="row"><label class="f"><span>Ulangi PIN Baru</span><input id="stPin2" type="password" inputmode="numeric" maxlength="8"></label></div>
   <div class="row"><label class="f"><span>Jatuh tempo iuran (tanggal tiap bulan, 1–28)</span><input id="stJT" type="number" inputmode="numeric" min="1" max="28"></label></div>
   <div class="row"><label class="f"><span>Tunggakan dihitung mulai bulan</span><input id="stAwalCatat" type="month"></label></div>
@@ -568,6 +570,17 @@ body.bn3 .bnav button#bnMore span{font-weight:800;color:#0b6b60;}
   <div class="row" style="margin-bottom:8px;"><button class="btn danger small" onclick="openReset()">🧹 Reset semua data keuangan</button></div>
   <p class="hint">PIN adalah kunci ringan agar anggota biasa tidak sengaja mengubah data. Untuk keamanan penuh, atur juga aturan (rules) Firebase kamu.</p>
   <div class="actions"><button class="btn ghost" onclick="closeModal('settingsBg')">Batal</button><button class="btn" onclick="saveSettings()">Simpan</button></div>
+</div></div>
+
+<div class="modal-bg" id="pgBg"><div class="modal">
+  <h3>👥 Kelola Pengurus</h3>
+  <p class="hint">Setiap pengurus punya nama dan PIN sendiri. Admin bisa menambah, mengganti PIN, dan menghapus pengurus.</p>
+  <div id="pgList"></div>
+  <input type="hidden" id="pgId">
+  <div class="row"><label class="f"><span id="pgFormT">Tambah pengurus</span><input id="pgNama" placeholder="Nama pengurus" autocomplete="off"></label></div>
+  <div class="row"><label class="f"><span>PIN (4–8 angka)</span><input id="pgPin" type="password" inputmode="numeric" maxlength="8" placeholder="••••"></label></div>
+  <div class="row" id="pgPeranRow"><label class="f"><span>Peran</span><select id="pgPeran"><option value="pengurus">Pengurus</option><option value="admin">Admin (bisa kelola pengurus)</option></select></label></div>
+  <div class="actions"><button class="btn ghost" onclick="closeModal('pgBg')">Tutup</button><button class="btn ghost" onclick="pgReset()">Batal ubah</button><button class="btn" onclick="pgSave()">Simpan</button></div>
 </div></div>
 
 <div class="modal-bg" id="resetBg"><div class="modal">
@@ -690,7 +703,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.52";
+const APP_VER = "v2.53";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -884,32 +897,50 @@ async function hashPin(pin){
   try{ if(window.crypto?.subtle){ const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''); } }catch(e){}
   let h=5381; for(const c of s) h=((h<<5)+h+c.charCodeAt(0))>>>0; return 'f'+h.toString(16);
 }
-function saveSession(){ try{ localStorage.setItem('axfc_sess',JSON.stringify({nama:session.nama,ph:state.settings.pinHash})); }catch(e){} }
+const pengurusMap=()=>state.settings.pengurus||{};
+const adaAkun=()=>Object.keys(pengurusMap()).length>0;
+const isUtama=()=>isAdmin() && (session.peran==='admin' || (!session.id && !adaAkun()));
+function saveSession(){ try{ const ph=session.id?(pengurusMap()[session.id]||{}).pinHash:state.settings.pinHash; localStorage.setItem('axfc_sess',JSON.stringify({nama:session.nama,id:session.id||null,ph})); }catch(e){} }
 function restoreSession(){
   if(!cfgReady()){ session={admin:true,nama:'Mode Demo'}; return; }
-  try{ const s=JSON.parse(localStorage.getItem('axfc_sess')||'null'); if(s && s.ph && s.ph===state.settings.pinHash) session={admin:true,nama:s.nama}; }catch(e){}
+  try{ const s=JSON.parse(localStorage.getItem('axfc_sess')||'null'); if(s && s.ph){ if(s.id){ const a=pengurusMap()[s.id]; if(a && a.pinHash===s.ph) session={admin:true,nama:a.nama,id:s.id,peran:a.peran||'pengurus'}; } else if(!adaAkun() && s.ph===state.settings.pinHash) session={admin:true,nama:s.nama}; } }catch(e){}
 }
 async function openLogin(){
   if(cfgReady()){ try{ const st=await fbGet('settings'); if(st) state.settings=st; }catch(e){} }
-  const setup=!state.settings.pinHash;
+  const setup=!state.settings.pinHash && !adaAkun(), akun=adaAkun();
   $('lgTitle').textContent = setup ? 'Buat PIN Pengurus' : 'Login Pengurus';
-  $('lgHint').textContent = setup ? 'Belum ada PIN. Buat PIN pengurus (4–8 angka) — bagikan hanya ke pengurus.' : 'Hanya pengurus yang bisa mengubah data. Semua perubahan tercatat atas nama kamu.';
+  $('lgHint').textContent = setup ? 'Belum ada PIN. Buat PIN pengurus (4–8 angka) — bagikan hanya ke pengurus.' : (akun?'Pilih nama kamu lalu masukkan PIN pribadi. Semua perubahan tercatat atas nama kamu.':'Hanya pengurus yang bisa mengubah data. Semua perubahan tercatat atas nama kamu.');
   $('lgPin2Row').style.display = setup ? 'flex' : 'none';
+  $('lgNamaRow').style.display = akun ? 'none' : 'flex'; $('lgSelRow').style.display = akun ? 'flex' : 'none';
+  if(akun){ $('lgSel').innerHTML=Object.entries(pengurusMap()).sort((a,b)=>(a[1].nama||'').localeCompare(b[1].nama||'','id')).map(([id,a])=>`<option value="${esc(id)}">${esc(a.nama)}${a.peran==='admin'?' (Admin)':''}</option>`).join(''); }
   $('lgBtn').textContent = setup ? 'Buat PIN & Masuk' : 'Masuk';
   $('lgNames').innerHTML = memberArr().map(m=>`<option value="${esc(m.nama)}">`).join('');
   $('lgPin').value=''; $('lgPin2').value='';
   openModal('loginBg');
 }
+let _lgFail=0,_lgLock=0;
 async function doLogin(){
-  const nama=$('lgNama').value.trim(), pin=$('lgPin').value.trim();
-  if(!nama){ toast('Isi nama pengurus'); return; }
+  if(Date.now()<_lgLock){ toast(`Terlalu banyak salah. Coba lagi ${Math.ceil((_lgLock-Date.now())/1000)} detik lagi`); return; }
+  const pin=$('lgPin').value.trim();
   if(!/^\d{4,8}$/.test(pin)){ toast('PIN harus 4–8 angka'); return; }
   const h=await hashPin(pin);
-  if(!state.settings.pinHash){
-    if(pin!==$('lgPin2').value.trim()){ toast('PIN tidak sama'); return; }
-    state.settings.pinHash=h; await guard(()=>fbSet('settings/pinHash',h));
-  } else if(h!==state.settings.pinHash){ toast('PIN salah'); return; }
-  session={admin:true,nama}; saveSession(); closeModal('loginBg'); applyMode(); renderAll(); toast(`Halo, ${nama} 👋`); migrasiArusKas();
+  const gagal=()=>{ _lgFail++; if(_lgFail>=5){ _lgLock=Date.now()+30000; _lgFail=0; toast('PIN salah 5 kali. Tunggu 30 detik'); } else toast('PIN salah'); };
+  if(adaAkun()){
+    const id=$('lgSel').value, a=pengurusMap()[id]; if(!a){ toast('Pilih nama pengurus'); return; }
+    if(h!==a.pinHash){ gagal(); return; }
+    session={admin:true,nama:a.nama,id,peran:a.peran||'pengurus'};
+  } else {
+    const nama=$('lgNama').value.trim(); if(!nama){ toast('Isi nama pengurus'); return; }
+    if(!state.settings.pinHash){
+      if(pin!==$('lgPin2').value.trim()){ toast('PIN tidak sama'); return; }
+      state.settings.pinHash=h; await guard(()=>fbSet('settings/pinHash',h));
+    } else if(h!==state.settings.pinHash){ gagal(); return; }
+    // pertama kali setelah fitur akun pribadi: orang yang login jadi Admin utama
+    const id=uid(), a={nama,pinHash:h,peran:'admin',dibuat:nowIso()};
+    try{ await fbSet('settings/pengurus/'+id,a); state.settings.pengurus={[id]:a}; session={admin:true,nama,id,peran:'admin'}; toast(`Halo ${nama}! Kamu jadi Admin utama. Tambah pengurus lain di Pengaturan`); logAktivitas('tambah',`Akun pengurus pribadi diaktifkan. Admin utama: ${nama}`); }
+    catch(e){ session={admin:true,nama}; }
+  }
+  _lgFail=0; saveSession(); closeModal('loginBg'); applyMode(); renderAll(); if(session.id&&adaAkun()&&!document.querySelector('.toast.show')) toast(`Halo, ${session.nama} 👋`); migrasiArusKas();
 }
 function logout(){ session={admin:false,nama:''}; try{ localStorage.removeItem('axfc_sess'); }catch(e){} try{ sessionStorage.removeItem('axfc_splash'); }catch(e){} applyMode(); renderAll(); showSplash(); }
 function applyMode(){
@@ -920,7 +951,7 @@ function applyMode(){
 function bkInfoUpdate(){ const el=$('bkInfo'); if(!el) return; let t=null; try{ t=localStorage.getItem('axfc_lastBackup'); }catch(e){} el.textContent=t?`Backup terakhir di perangkat ini: ${new Date(t).toLocaleString('id-ID',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})}`:'Belum pernah backup di perangkat ini. Simpan file hasilnya di tempat aman (Google Drive / WhatsApp ke diri sendiri).'; }
 function backupData(){
   if(needAdmin()) return;
-  const st=state, data={app:'AXFC',versi:APP_VER,waktu:new Date().toISOString(),members:st.members,iuran:st.iuran,transaksi:st.transaksi,kegiatan:st.kegiatan,foto:st.foto,log:st.log,settings:{...st.settings,pinHash:undefined}};
+  const st=state, data={app:'AXFC',versi:APP_VER,waktu:new Date().toISOString(),members:st.members,iuran:st.iuran,transaksi:st.transaksi,kegiatan:st.kegiatan,foto:st.foto,log:st.log,settings:{...st.settings,pinHash:undefined,pengurus:undefined}};
   const blob=new Blob([JSON.stringify(data)],{type:'application/json'}), d=new Date(), nm=`Backup_AXFC_${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}.json`;
   const ringkas=`${Object.keys(st.members).length} anggota, ${Object.keys(st.transaksi).length} transaksi, ${Object.keys(st.foto).length} foto`;
   try{ localStorage.setItem('axfc_lastBackup',d.toISOString()); }catch(e){}
@@ -934,7 +965,7 @@ async function runReset(){
   const mulai=$('rsMulai').value||null;
   await guard(async()=>{
     try{ await snapshotData('sebelum reset'); }catch(e){}
-    const bk={waktu:new Date().toISOString(),transaksi:state.transaksi,iuran:state.iuran,settings:{...state.settings,pinHash:undefined}};
+    const bk={waktu:new Date().toISOString(),transaksi:state.transaksi,iuran:state.iuran,settings:{...state.settings,pinHash:undefined,pengurus:undefined}};
     saveBlob(new Blob([JSON.stringify(bk,null,1)],{type:'application/json'}),`Backup_Keuangan_AXFC_${todayStr()}.json`);
     await new Promise(r=>setTimeout(r,600));
     const n=Object.keys(state.transaksi).length;
@@ -945,9 +976,38 @@ async function runReset(){
     closeModal('resetBg'); renderAll(); toast('Data keuangan direset. Saldo Rp 0 ✅');
   });
 }
+
+/* ---------------- kelola pengurus ---------------- */
+function openPengurus(){ if(needAdmin()) return; if(!isUtama()){ toast('Khusus Admin'); return; } closeModal('settingsBg'); pgReset(); openModal('pgBg'); }
+function pgRender(){
+  const ent=Object.entries(pengurusMap()).sort((a,b)=>(a[1].nama||'').localeCompare(b[1].nama||'','id'));
+  $('pgList').innerHTML=ent.map(([id,a])=>`<div class="chk" style="justify-content:space-between;gap:8px;"><div style="flex:1;min-width:0;"><b>${esc(a.nama)}</b> <span class="tag ${a.peran==='admin'?'ok':'warn'}">${a.peran==='admin'?'Admin':'Pengurus'}</span>${id===session.id?' <small>(kamu)</small>':''}</div><button class="btn small ghost" onclick="pgEdit('${id}')">Ganti PIN</button>${id!==session.id?`<button class="btn small danger" onclick="pgDel('${id}')">Hapus</button>`:''}</div>`).join('');
+}
+function pgReset(){ $('pgId').value=''; $('pgNama').value=''; $('pgNama').disabled=false; $('pgPin').value=''; $('pgPeran').value='pengurus'; $('pgPeranRow').style.display='flex'; $('pgFormT').textContent='Tambah pengurus'; pgRender(); }
+function pgEdit(id){ const a=pengurusMap()[id]; if(!a) return; $('pgId').value=id; $('pgNama').value=a.nama; $('pgNama').disabled=true; $('pgPin').value=''; $('pgPeran').value=a.peran||'pengurus'; $('pgFormT').textContent='Ganti PIN / peran: '+a.nama; $('pgPin').focus(); }
+async function pgSave(){
+  if(!isUtama()){ toast('Khusus Admin'); return; }
+  const id=$('pgId').value, nama=$('pgNama').value.trim(), pin=$('pgPin').value.trim(), peran=$('pgPeran').value;
+  if(!nama){ toast('Isi nama pengurus'); return; }
+  if(!id && !/^\d{4,8}$/.test(pin)){ toast('PIN harus 4–8 angka'); return; }
+  if(id && pin && !/^\d{4,8}$/.test(pin)){ toast('PIN harus 4–8 angka'); return; }
+  if(!id && Object.values(pengurusMap()).some(a=>(a.nama||'').toLowerCase()===nama.toLowerCase())){ toast('Nama itu sudah ada'); return; }
+  if(id && pengurusMap()[id].peran==='admin' && peran!=='admin' && Object.values(pengurusMap()).filter(a=>a.peran==='admin').length<=1){ toast('Harus ada minimal satu Admin'); return; }
+  await guard(async()=>{
+    if(id){ const a={...pengurusMap()[id],peran}; if(pin) a.pinHash=await hashPin(pin); await fbSet('settings/pengurus/'+id,a); state.settings.pengurus[id]=a; if(id===session.id){ session.peran=a.peran; saveSession(); } logAktivitas('ubah',`Akun pengurus ${a.nama}: ${pin?'PIN diganti':'peran diubah'}`); toast('Tersimpan'); }
+    else { const nid=uid(), a={nama,pinHash:await hashPin(pin),peran,dibuat:nowIso()}; await fbSet('settings/pengurus/'+nid,a); state.settings.pengurus=state.settings.pengurus||{}; state.settings.pengurus[nid]=a; logAktivitas('tambah',`Pengurus baru: ${nama} (${peran==='admin'?'Admin':'Pengurus'})`); toast(`${nama} ditambahkan`); }
+    pgReset();
+  });
+}
+async function pgDel(id){
+  if(!isUtama()) return; const a=pengurusMap()[id]; if(!a||id===session.id) return;
+  if(a.peran==='admin' && Object.values(pengurusMap()).filter(x=>x.peran==='admin').length<=1){ toast('Harus ada minimal satu Admin'); return; }
+  if(!await confirmDialog(`Hapus pengurus ${a.nama}?`,'Dia tidak bisa login lagi. Catatan aktivitasnya tetap ada.')) return;
+  await guard(async()=>{ await fbDelete('settings/pengurus/'+id); delete state.settings.pengurus[id]; logAktivitas('hapus',`Pengurus ${a.nama} dihapus`); pgRender(); toast('Pengurus dihapus'); });
+}
 function openSettings(){
   if(needAdmin()) return;
-  $('stNominal').value=iuranNominal(); bkInfoUpdate(); $('stAwalCatat').value=state.settings.awalCatat||''; $('stJT').value=jatuhTempo(); $('stPin').value=''; $('stPin2').value=''; openModal('settingsBg');
+  $('stNominal').value=iuranNominal(); bkInfoUpdate(); $('stAwalCatat').value=state.settings.awalCatat||''; $('stJT').value=jatuhTempo(); $('stPin').value=''; $('stPin2').value=''; $('stKelolaRow').style.display=(isUtama()&&adaAkun())?'flex':'none'; openModal('settingsBg');
 }
 async function saveSettings(){
   if(needAdmin()) return;
@@ -957,7 +1017,7 @@ async function saveSettings(){
     if(nom!==iuranNominal()){ state.settings.iuranNominal=nom; await fbSet('settings/iuranNominal',nom); logAktivitas('ubah',`Nominal iuran bulanan diubah menjadi ${rupiah(nom)}`); }
     const jt=Math.min(28,Math.max(1,Number($('stJT').value)||10)); if(jt!==jatuhTempo()){ state.settings.jatuhTempo=jt; await fbSet('settings/jatuhTempo',jt); logAktivitas('ubah',`Jatuh tempo iuran diubah ke tanggal ${jt}`); }
     const ac=$('stAwalCatat').value||null; if((ac||null)!==(state.settings.awalCatat||null)){ state.settings.awalCatat=ac; await fbSet('settings/awalCatat',ac); logAktivitas('ubah',ac?`Tunggakan dihitung mulai ${labelBulan(ac)}`:'Batas awal tunggakan dihapus'); }
-    if(p1){ const h=await hashPin(p1); state.settings.pinHash=h; await fbSet('settings/pinHash',h); saveSession(); logAktivitas('ubah','PIN pengurus diganti'); }
+    if(p1){ const h=await hashPin(p1); if(session.id&&pengurusMap()[session.id]){ pengurusMap()[session.id].pinHash=h; await fbSet(`settings/pengurus/${session.id}/pinHash`,h); } else { state.settings.pinHash=h; await fbSet('settings/pinHash',h); } saveSession(); logAktivitas('ubah',`PIN pribadi ${actor()} diganti`); }
     closeModal('settingsBg'); renderAll(); toast('Pengaturan disimpan');
   });
 }
