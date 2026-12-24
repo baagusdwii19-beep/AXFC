@@ -690,7 +690,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.51";
+const APP_VER = "v2.52";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -1832,8 +1832,9 @@ document.addEventListener('DOMContentLoaded', async ()=>{
   if(!cfgReady()) $('cfgBanner').style.display='block';
   $('lapBulan').value=thisMonth();
   if(!cfgReady()) loadSeedLocal();
-  restoreSession(); applyMode(); renderAll(); showSplash();
-  if(cfgReady()){ await loadAll(); splashStats(); }
+  let adaSess=false; try{ adaSess=!!(cfgReady() && localStorage.getItem('axfc_sess')); }catch(e){}
+  restoreSession(); applyMode(); renderAll(); if(!adaSess) showSplash();
+  if(cfgReady()){ await loadAll(); splashStats(); if(adaSess) showSplash(); }
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden && cfgReady() && !document.querySelector('.modal-bg.active')) loadAll(); });
 });
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
