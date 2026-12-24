@@ -690,7 +690,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.50";
+const APP_VER = "v2.51";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -1296,7 +1296,9 @@ async function saveMember(){
   if(fp) m.fotoProfil=fp; if(fm) m.fotoMobil=fm;
   await guard(async()=>{
     state.members[id]=m; await fbSet('members/'+id,m);
-    logAktivitas(editId?'ubah':'tambah', editId?`Data anggota ${nama} diperbarui`:`Anggota baru: ${nama} (${m.jabatan})`);
+    const LBL={nama:'nama',plat:'plat',tipe:'tipe mobil',hp:'no. HP',noAnggota:'No. Reg',tglGabung:'mulai iuran',jabatan:'jabatan',status:'status',fotoProfil:'foto profil',fotoMobil:'foto mobil'};
+    const ubah=editId?Object.keys(LBL).filter(k=>(old[k]||'')!==(m[k]||'')).map(k=>{ if(k==='fotoProfil'||k==='fotoMobil') return LBL[k]+' diganti'; const o=old[k]||'-', n=m[k]||'-'; return `${LBL[k]}: ${o} → ${n}`; }):[];
+    logAktivitas(editId?'ubah':'tambah', editId?`Data anggota ${nama} diperbarui${ubah.length?' ('+ubah.join('; ')+')':''}`:`Anggota baru: ${nama} (${m.jabatan})`);
     closeModal('memberBg'); renderAll(); toast(ui.uploadFailed?'Data tersimpan, tapi foto gagal diupload (coba lagi)':(editId?'Anggota diperbarui':'Anggota ditambahkan'));
   });
   btn.disabled=false; btn.textContent='Simpan';
