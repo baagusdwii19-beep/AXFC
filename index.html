@@ -247,7 +247,7 @@
   #rkText{font-family:'JetBrains Mono',monospace;font-size:12px;line-height:1.55;resize:vertical;}
   footer{text-align:center;color:var(--muted);font-size:11.5px;padding:10px 0 30px;}
 
-  @media(max-width:560px){.brand img{height:38px;}.brand-s{display:none;}.role-chip span.nm{display:none;}}
+  @media(max-width:560px){.brand img{height:38px;}.brand-s{display:none;}.role-chip span.nm{max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.role-chip{gap:5px;padding-left:10px;}.head-right{flex-shrink:0;}}
   @media print{
     header,nav,.bnav,.msheet-bg,.no-print,.toast,.cfg-banner,footer,.notice{display:none !important;} body{padding-bottom:0 !important;}
     .view{display:none !important;} #view-laporan{display:block !important;}
@@ -703,7 +703,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.54";
+const APP_VER = "v2.55";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -729,7 +729,7 @@ function tickClock(){ const el=$('ccHm'); if(!el) return; const d=new Date(), o=
   const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{...o,hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).formatToParts(d).map(x=>[x.type,x.value])), h=+p.hour%24;
   el.textContent=`${pad2(h)}:${p.minute}`; $('ccSec').textContent=':'+p.second;
   $('ccDate').textContent=d.toLocaleDateString('id-ID',{...o,weekday:'long',day:'numeric',month:'long',year:'numeric'});
-  const [g,e]=h>=4&&h<11?['Selamat pagi','☀️']:h>=11&&h<15?['Selamat siang','🌤️']:h>=15&&h<18?['Selamat sore','🌇']:['Selamat malam','🌙']; $('ccGreet').textContent=g; $('ccEmo').textContent=e; }
+  const [g,e]=h>=4&&h<11?['Selamat pagi','☀️']:h>=11&&h<15?['Selamat siang','🌤️']:h>=15&&h<18?['Selamat sore','🌇']:['Selamat malam','🌙']; $('ccGreet').textContent=g+(session.admin&&session.nama?', '+String(session.nama).trim().split(/\s+/)[0]:''); $('ccEmo').textContent=e; }
 setInterval(tickClock,1000); document.addEventListener('DOMContentLoaded',tickClock);
 function jatuhTempo(){ const n=Number(state.settings.jatuhTempo); return n>=1&&n<=28?n:10; }
 function lastDueMonth(){ const t=todayStr(), d=+t.slice(8,10); if(d>jatuhTempo()) return t.slice(0,7); let y=+t.slice(0,4), m=+t.slice(5,7)-1; if(m<1){ m=12; y--; } return `${y}-${pad2(m)}`; }
@@ -948,7 +948,7 @@ async function doLogin(){
 function logout(){ session={admin:false,nama:''}; try{ localStorage.removeItem('axfc_sess'); }catch(e){} try{ sessionStorage.removeItem('axfc_splash'); }catch(e){} applyMode(); renderAll(); showSplash(); }
 function applyMode(){
   document.body.classList.toggle('is-admin', session.admin);
-  $('roleName').textContent = session.admin ? session.nama : 'Mode Lihat';
+  $('roleName').textContent = session.admin ? String(session.nama||'').trim().split(/\s+/)[0] : 'Mode Lihat'; $('roleName').title = session.admin ? session.nama : '';
   $('btnLogin').style.display = session.admin ? 'none' : '';
 }
 function bkInfoUpdate(){ const el=$('bkInfo'); if(!el) return; let t=null; try{ t=localStorage.getItem('axfc_lastBackup'); }catch(e){} el.textContent=t?`Backup terakhir di perangkat ini: ${new Date(t).toLocaleString('id-ID',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})}`:'Belum pernah backup di perangkat ini. Simpan file hasilnya di tempat aman (Google Drive / WhatsApp ke diri sendiri).'; }
