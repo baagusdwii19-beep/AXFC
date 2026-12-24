@@ -690,7 +690,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.49";
+const APP_VER = "v2.50";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -851,8 +851,30 @@ async function migrasiArusKas(){
 }
 
 /* ---------------- audit log ---------------- */
+
+/* ---------------- deteksi perangkat (untuk log aktivitas) ---------------- */
+const ANDROID_MODEL={ 'CPH2349':'OPPO Reno7 4G','CPH2363':'OPPO Reno7 5G','CPH2371':'OPPO Reno7 Z 5G','CPH2457':'OPPO Reno8 T','CPH2481':'OPPO Reno8 T 5G','CPH2387':'OPPO A57','CPH2385':'OPPO A77s','CPH2333':'OPPO A16','CPH2269':'OPPO A54','CPH2325':'OPPO A95','CPH2239':'OPPO A15s','CPH2127':'OPPO A5s',
+ 'SM-A546E':'Samsung Galaxy A54','SM-A346E':'Samsung Galaxy A34','SM-A145F':'Samsung Galaxy A14','SM-A057F':'Samsung Galaxy A05s','SM-A245F':'Samsung Galaxy A24','SM-A135F':'Samsung Galaxy A13','SM-A235F':'Samsung Galaxy A23','SM-A336E':'Samsung Galaxy A33','SM-A536E':'Samsung Galaxy A53','SM-S918B':'Samsung Galaxy S23 Ultra','SM-S911B':'Samsung Galaxy S23',
+ '2201116PG':'Xiaomi Redmi Note 11 Pro','2201117TG':'Xiaomi Redmi Note 11','22101316G':'Xiaomi Redmi Note 12 Pro','23021RAAEG':'Xiaomi Redmi Note 12','21121119SG':'Xiaomi Redmi Note 11','M2101K6G':'Xiaomi Redmi Note 10 Pro','M2101K7AG':'Xiaomi Redmi Note 10','RMX3511':'realme 9i','RMX3363':'realme 8','RMX3741':'realme C55','RMX3834':'realme 11','V2204':'vivo Y22','V2120':'vivo Y21','V2029':'vivo Y20' };
+const IPHONE_LAYAR={ '320x568':'iPhone SE/5s','375x667':'iPhone 6/7/8/SE2/SE3','414x736':'iPhone 6/7/8 Plus','375x812':'iPhone X/XS/11 Pro/12 mini/13 mini','414x896':'iPhone XR/11/XS Max/11 Pro Max','390x844':'iPhone 12/13/14/12 Pro/13 Pro','428x926':'iPhone 12/13 Pro Max/14 Plus','393x852':'iPhone 14 Pro/15/15 Pro/16','430x932':'iPhone 14 Pro Max/15 Plus/15 Pro Max/16 Plus','402x874':'iPhone 16 Pro/17','440x956':'iPhone 16 Pro Max' };
+let DEVICE='';
+function deviceBasic(){
+  const ua=navigator.userAgent||''; const w=Math.min(screen.width,screen.height), h=Math.max(screen.width,screen.height);
+  let m;
+  if(/iPhone/.test(ua)){ const v=(ua.match(/OS (\d+)[_.](\d+)/)||[]); return `${IPHONE_LAYAR[w+'x'+h]||'iPhone'} • iOS ${v[1]||'?'}${v[2]?'.'+v[2]:''}`; }
+  if(/iPad/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)) return 'iPad • iOS';
+  if(m=ua.match(/Android ([\d.]+); ([^;)]+)/)){ const code=m[2].replace(/ Build.*/,'').trim(); const nm=(code==='K')?'':(ANDROID_MODEL[code]||code); return `${nm||'Android'} • Android ${m[1]}`; }
+  const br=/Edg\//.test(ua)?'Edge':/OPR\//.test(ua)?'Opera':/Chrome\//.test(ua)?'Chrome':/Firefox\//.test(ua)?'Firefox':/Safari\//.test(ua)?'Safari':'Browser';
+  const os=/Windows/.test(ua)?'Windows':/Mac OS X/.test(ua)?'Mac':/Linux/.test(ua)?'Linux':'';
+  return `${br}${os?' di '+os:''}`;
+}
+async function deviceDetect(){
+  DEVICE=deviceBasic();
+  try{ const uad=navigator.userAgentData; if(uad&&uad.getHighEntropyValues){ const v=await uad.getHighEntropyValues(['model','platformVersion']); if(v.model){ const nm=ANDROID_MODEL[v.model]||v.model; DEVICE=`${nm} • Android ${(v.platformVersion||'').split('.')[0]||''}`.trim(); } } }catch(e){}
+}
+deviceDetect();
 function logAktivitas(aksi, detail){
-  const id=uid(); const e={ waktu:nowIso(), oleh:actor(), aksi, detail };
+  const id=uid(); const e={ waktu:nowIso(), oleh:actor(), aksi, detail, perangkat:DEVICE||deviceBasic() };
   state.log[id]=e; fbSet('log/'+id,e).catch(()=>{});
 }
 
@@ -1115,7 +1137,7 @@ function grpHTML(g,expandable){
 }
 function toggleGrp(k){ ui.openGrp[k]=!ui.openGrp[k]; renderKas(); }
 const LOG_ICO={tambah:'➕',hapus:'🗑',ubah:'✏️',info:'ℹ️'};
-function logItem(e){ return `<div class="lg"><div class="lg-ico ${esc(e.aksi)}">${LOG_ICO[e.aksi]||'ℹ️'}</div><div><div class="lg-t">${esc(e.detail)}</div><div class="lg-m">${fmtDateTime(e.waktu)} • oleh ${esc(e.oleh||'-')}</div></div></div>`; }
+function logItem(e){ return `<div class="lg"><div class="lg-ico ${esc(e.aksi)}">${LOG_ICO[e.aksi]||'ℹ️'}</div><div><div class="lg-t">${esc(e.detail)}</div><div class="lg-m">${fmtDateTime(e.waktu)} • oleh ${esc(e.oleh||'-')}</div>${e.perangkat?`<div class="lg-m">📱 ${esc(e.perangkat)}</div>`:''}</div></div>`; }
 const logArr = () => Object.values(state.log).sort((a,b)=>(b.waktu||'').localeCompare(a.waktu||''));
 
 /* ======================= BERANDA ======================= */
