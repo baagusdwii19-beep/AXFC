@@ -703,7 +703,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.53";
+const APP_VER = "v2.54";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -900,10 +900,13 @@ async function hashPin(pin){
 const pengurusMap=()=>state.settings.pengurus||{};
 const adaAkun=()=>Object.keys(pengurusMap()).length>0;
 const isUtama=()=>isAdmin() && (session.peran==='admin' || (!session.id && !adaAkun()));
-function saveSession(){ try{ const ph=session.id?(pengurusMap()[session.id]||{}).pinHash:state.settings.pinHash; localStorage.setItem('axfc_sess',JSON.stringify({nama:session.nama,id:session.id||null,ph})); }catch(e){} }
+function saveSession(){ try{ const ph=session.id?(pengurusMap()[session.id]||{}).pinHash:state.settings.pinHash; localStorage.setItem('axfc_sess',JSON.stringify({nama:session.nama,id:session.id||null,peran:session.peran||null,ph})); }catch(e){} }
 function restoreSession(){
   if(!cfgReady()){ session={admin:true,nama:'Mode Demo'}; return; }
-  try{ const s=JSON.parse(localStorage.getItem('axfc_sess')||'null'); if(s && s.ph){ if(s.id){ const a=pengurusMap()[s.id]; if(a && a.pinHash===s.ph) session={admin:true,nama:a.nama,id:s.id,peran:a.peran||'pengurus'}; } else if(!adaAkun() && s.ph===state.settings.pinHash) session={admin:true,nama:s.nama}; } }catch(e){}
+  try{ const s=JSON.parse(localStorage.getItem('axfc_sess')||'null');
+    // data belum berhasil dimuat (jaringan lambat/gagal): percayai sesi tersimpan dulu, diverifikasi saat data masuk
+    if(s && s.ph && !ui.loadedAt && cfgReady()){ session={admin:true,nama:s.nama,id:s.id||undefined,peran:s.peran||(s.id?'pengurus':undefined)}; return; }
+    if(s && s.ph){ session={admin:false,nama:''}; if(s.id){ const a=pengurusMap()[s.id]; if(a && a.pinHash===s.ph) session={admin:true,nama:a.nama,id:s.id,peran:a.peran||'pengurus'}; } else if(!adaAkun() && s.ph===state.settings.pinHash) session={admin:true,nama:s.nama}; if(!session.admin){ try{ localStorage.removeItem('axfc_sess'); }catch(e){} setTimeout(()=>toast('Sesi login berakhir (PIN/akun berubah). Silakan login lagi'),600); } } }catch(e){}
 }
 async function openLogin(){
   if(cfgReady()){ try{ const st=await fbGet('settings'); if(st) state.settings=st; }catch(e){} }
@@ -1892,6 +1895,7 @@ document.addEventListener('DOMContentLoaded', async ()=>{
   if(!cfgReady()) $('cfgBanner').style.display='block';
   $('lapBulan').value=thisMonth();
   if(!cfgReady()) loadSeedLocal();
+  try{ navigator.storage&&navigator.storage.persist&&navigator.storage.persist(); }catch(e){}
   let adaSess=false; try{ adaSess=!!(cfgReady() && localStorage.getItem('axfc_sess')); }catch(e){}
   restoreSession(); applyMode(); renderAll(); if(!adaSess) showSplash();
   if(cfgReady()){ await loadAll(); splashStats(); if(adaSess) showSplash(); }
