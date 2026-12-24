@@ -15,7 +15,7 @@
 <title>AXFC — Sistem Organisasi</title>
 <link rel="icon" id="favicon" href="">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><noscript><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet"></noscript>
 <style>
   :root{
     --bg:#ffffff; --surface:#ffffff; --soft:#f4faf8; --line:#e1eeea;
@@ -693,7 +693,6 @@ body.bn3 .bnav button#bnMore span{font-weight:800;color:#0b6b60;}
 
 <div class="toast" id="toast"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script>
 /* ======================================================================
    KONFIGURASI FIREBASE — isi tiga baris ini (sama seperti sebelumnya)
@@ -703,7 +702,7 @@ const FIREBASE_STORAGE_BUCKET = "";   // cth: nama-project.appspot.com
 const FIREBASE_API_KEY = "";          // Web API Key (belum wajib dipakai)
 
 const DB_PATH = "axfc";               // root data (kompatibel dengan data versi lama)
-const APP_VER = "v2.55";
+const APP_VER = "v2.56";
 const DEFAULT_IURAN = 20000;
 
 const KAT_MASUK  = ['Iuran Bulanan','Donasi','Sponsor','Penjualan Merchandise','Denda','Lainnya'];
@@ -771,16 +770,30 @@ async function fbDelete(path){ if(!cfgReady()) return; const r=await fetch(`${FI
 async function fbPatch(path,data){ if(!cfgReady()) return; const r=await fetch(`${FIREBASE_DB_URL}/${DB_PATH}/${path}.json`,{method:'PATCH',body:JSON.stringify(data)}); if(!r.ok) throw new Error('PATCH gagal'); touchChange(path); return r.json(); }
 async function guard(fn){ try{ return await fn(); }catch(e){ console.error(e); toast('Gagal menyimpan ke server. Cek koneksi lalu coba lagi.'); } }
 
+const CACHE_KEY='axfc_cache';
+function cacheSave(){
+  try{ const lg=Object.entries(state.log).sort((a,b)=>(b[1].waktu||'').localeCompare(a[1].waktu||'')).slice(0,100); 
+    localStorage.setItem(CACHE_KEY,JSON.stringify({t:Date.now(),members:state.members,transaksi:state.transaksi,iuran:state.iuran,kegiatan:state.kegiatan,log:Object.fromEntries(lg),settings:{...state.settings,pinHash:undefined,pengurus:undefined}})); }
+  catch(e){ try{ localStorage.removeItem(CACHE_KEY); }catch(_){} }
+}
+function cacheLoad(){
+  try{ const c=JSON.parse(localStorage.getItem(CACHE_KEY)||'null'); if(!c||!c.members) return false;
+    state.members=c.members||{}; state.transaksi=c.transaksi||{}; state.iuran=c.iuran||{}; state.kegiatan=c.kegiatan||{}; state.log=c.log||{}; state.settings=c.settings||{}; return true; }catch(e){ return false; }
+}
+let _fotoBusy=false;
+async function loadFotoBg(force){
+  if(_fotoBusy){ while(_fotoBusy) await new Promise(r=>setTimeout(r,100)); return; } if(!cfgReady()) return; if(!force && ui.fotoAt && Date.now()-ui.fotoAt<300000) return; _fotoBusy=true;
+  try{ state.foto=await fbGet('foto')||{}; ui.fotoAt=Date.now(); renderDashboard(); renderGaleri(); }catch(e){} _fotoBusy=false;
+}
 async function loadAll(){
   topLoad(true);
   try{
-    const d = await fbGet('') || {};
-    state.members=d.members||{}; state.transaksi=d.transaksi||{}; state.kegiatan=d.kegiatan||{};
-    state.foto=d.foto||{}; state.iuran=d.iuran||{}; state.log=d.log||{}; state.settings=d.settings||{};
-    ui.loadedAt=new Date();
+    const [m,t,i,k,st,lg]=await Promise.all(['members','transaksi','iuran','kegiatan','settings','log'].map(p=>fbGet(p)));
+    state.members=m||{}; state.transaksi=t||{}; state.iuran=i||{}; state.kegiatan=k||{}; state.settings=st||{}; state.log=lg||{};
+    ui.loadedAt=new Date(); cacheSave();
   }catch(e){ toast('Gagal memuat data. Cek koneksi / konfigurasi Firebase.'); }
   topLoad(false);
-  restoreSession(); applyMode(); renderAll(); migrasiArusKas(); autoBackupCek();
+  restoreSession(); applyMode(); renderAll(); migrasiArusKas(); autoBackupCek(); loadFotoBg();
 }
 
 
@@ -952,8 +965,9 @@ function applyMode(){
   $('btnLogin').style.display = session.admin ? 'none' : '';
 }
 function bkInfoUpdate(){ const el=$('bkInfo'); if(!el) return; let t=null; try{ t=localStorage.getItem('axfc_lastBackup'); }catch(e){} el.textContent=t?`Backup terakhir di perangkat ini: ${new Date(t).toLocaleString('id-ID',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})}`:'Belum pernah backup di perangkat ini. Simpan file hasilnya di tempat aman (Google Drive / WhatsApp ke diri sendiri).'; }
-function backupData(){
+async function backupData(){
   if(needAdmin()) return;
+  if(!ui.fotoAt){ toast('Menyiapkan backup…'); await loadFotoBg(true); if(!ui.fotoAt){ toast('Gagal memuat foto untuk backup. Cek koneksi lalu coba lagi'); return; } }
   const st=state, data={app:'AXFC',versi:APP_VER,waktu:new Date().toISOString(),members:st.members,iuran:st.iuran,transaksi:st.transaksi,kegiatan:st.kegiatan,foto:st.foto,log:st.log,settings:{...st.settings,pinHash:undefined,pengurus:undefined}};
   const blob=new Blob([JSON.stringify(data)],{type:'application/json'}), d=new Date(), nm=`Backup_AXFC_${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}.json`;
   const ringkas=`${Object.keys(st.members).length} anggota, ${Object.keys(st.transaksi).length} transaksi, ${Object.keys(st.foto).length} foto`;
@@ -1681,9 +1695,11 @@ function renderLaporan(){
     <div class="g2">${tbl(masuk,t.masuk,'Pemasukan per Kategori')}${tbl(keluar,t.keluar,'Pengeluaran per Kategori')}</div>
     <div class="card"><div class="card-title">Rincian Transaksi — ${esc(r.label)} <small>${list.length} transaksi</small></div>${list.length?`<div class="lap-scroll"><table class="rt lap"><thead><tr><th>Tanggal</th><th>Keterangan</th><th class="hide-sm">Kategori</th><th class="r">Masuk</th><th class="r">Keluar</th></tr></thead><tbody>${rrows}</tbody><tfoot><tr><td colspan="2">Total</td><td class="hide-sm"></td><td class="r">${rupiah(t.masuk)}</td><td class="r">${rupiah(t.keluar)}</td></tr></tfoot></table></div><p class="hint" style="margin:10px 0 0;">Iuran bulanan diringkas per bulan, nama anggota yang membayar tertera di bawah tiap baris. Rincian lengkap per anggota ada di Excel.</p>`:'<div class="empty">Tidak ada transaksi pada periode ini</div>'}</div>`;
 }
+let _xl=null;
+function loadExcelJS(){ if(window.ExcelJS) return Promise.resolve(); if(_xl) return _xl; _xl=new Promise((res,rej)=>{ const el=document.createElement('script'); el.src='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js'; el.onload=res; el.onerror=()=>{ _xl=null; rej(new Error('exceljs')); }; document.head.appendChild(el); }); return _xl; }
 async function exportExcel(){
-  if(typeof ExcelJS==='undefined'){ toast('Library Excel belum termuat, coba lagi'); return; }
   toast('Menyiapkan Excel…');
+  try{ await loadExcelJS(); }catch(e){ toast('Library Excel gagal dimuat. Cek koneksi lalu coba lagi'); return; }
   const {r,list,awal,t,masuk,keluar}=lapData(), wb=new ExcelJS.Workbook(); wb.creator='AXFC Surabaya'; wb.created=new Date();
   const RP='"Rp. "#,##0', RB='#,##0,"rb"', AR='Arial';
   const side=(s)=>({style:s,color:{argb:'FF000000'}}), thin=side('thin'), med=side('medium');
@@ -1894,12 +1910,12 @@ document.addEventListener('DOMContentLoaded', async ()=>{
   document.querySelectorAll('#nav button').forEach(b=>b.addEventListener('click',()=>goView(b.dataset.view)));
   if(!cfgReady()) $('cfgBanner').style.display='block';
   $('lapBulan').value=thisMonth();
-  if(!cfgReady()) loadSeedLocal();
+  if(!cfgReady()) loadSeedLocal(); else cacheLoad();
   try{ navigator.storage&&navigator.storage.persist&&navigator.storage.persist(); }catch(e){}
   let adaSess=false; try{ adaSess=!!(cfgReady() && localStorage.getItem('axfc_sess')); }catch(e){}
   restoreSession(); applyMode(); renderAll(); if(!adaSess) showSplash();
   if(cfgReady()){ await loadAll(); splashStats(); if(adaSess) showSplash(); }
-  document.addEventListener('visibilitychange',()=>{ if(!document.hidden && cfgReady() && !document.querySelector('.modal-bg.active')) loadAll(); });
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden && cfgReady() && !document.querySelector('.modal-bg.active') && Date.now()-(ui.loadedAt?+ui.loadedAt:0)>20000) loadAll(); });
 });
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
